@@ -8,6 +8,8 @@ export type CoachSectionKey =
 
 export type CoachTone = "priority" | "attention" | "ok" | "neutral";
 
+export type SideFilter = "all" | "ct" | "tr";
+
 export interface DatabaseStatus {
   path: string;
   exists: boolean;
@@ -88,6 +90,7 @@ export interface TechnicalAudit {
   demoSha256?: string;
   rulesetVersion?: string;
   payloadKind?: string;
+  rawMoments?: string[];
   rawJson?: string;
 }
 
@@ -111,19 +114,93 @@ export interface HudSummary {
   kitCtTone: CoachTone;
 }
 
+export interface CombatMoment {
+  mapName: string;
+  situation: string;
+  frequencyLabel: string;
+  occurrences: number;
+  perRoundRate: number;
+  roundsSummary: string;
+  ruleTitle: string;
+  cause: string;
+  nextAction: string;
+  tone: CoachTone;
+  demoSha256: string;
+  steamId: string;
+  ruleset: string;
+}
+
+export interface MapStatRow {
+  mapName: string;
+  matchesCount: number;
+  winRate: number;
+  winRateLabel: string;
+  ctWinRate: number;
+  tWinRate: number;
+  ctLabel: string;
+  tLabel: string;
+  kdValue: string;
+  adrValue: string;
+  trendLabel: string;
+  trendTone: CoachTone;
+  topIssues: string[];
+  hotZones: string[];
+}
+
+export interface DemoFileEntry {
+  path: string;
+  fileName: string;
+  dir: string;
+  sizeBytes: number;
+  sizeMb: string;
+  modTime: string;
+}
+
+export interface CombatSummary {
+  sideLabel: string;
+  kdValue: string;
+  kdaLabel: string;
+  adrValue: string;
+  adrTaken: string;
+  adrHint: string;
+  hsValue: string;
+  hsHint: string;
+  openingLabel: string;
+  openingTone: CoachTone;
+  tradeLabel: string;
+  tradeTone: CoachTone;
+  moments: CombatMoment[];
+}
+
+export interface TrainingVideo {
+  id: string;
+  theme: string;
+  title: string;
+  channel: string;
+  url: string;
+  timestampLabel: string;
+  practicalFocus: string;
+  whenToApply: string;
+  ruleId: string;
+  matched: boolean;
+}
+
 export interface CoachOverview {
   players: PlayerIdentity[];
   availableMaps: string[];
   selectedSteamId: string;
   selectedPlayerLabel: string;
   selectedMap: string;
+  selectedSide: SideFilter;
   needsPlayerSelection: boolean;
   hasMatches: boolean;
   headline?: CoachCallout;
   hudSummary?: HudSummary;
+  combatSummary?: CombatSummary;
   primaryKpis: CoachKpi[];
   teamContext?: TeamContext;
   trainingPlan: CoachCallout[];
+  trainingVideos: TrainingVideo[];
   combatHighlights: CoachCallout[];
   combatBars: CoachBarItem[];
   economyHighlights: CoachCallout[];
@@ -131,6 +208,7 @@ export interface CoachOverview {
   utilityBars: CoachBarItem[];
   mapTeamNotes: string[];
   mapSideBars: CoachBarItem[];
+  mapComparisons: MapStatRow[];
   matches: CoachMatchCard[];
   tickExplanation: string;
   technicalAudit: TechnicalAudit;
@@ -139,6 +217,7 @@ export interface CoachOverview {
 export interface CoachMatchDetail {
   mapName: string;
   playerLabel: string;
+  selectedSide?: SideFilter;
   scoreContext: string;
   kdaLabel: string;
   headline: string;

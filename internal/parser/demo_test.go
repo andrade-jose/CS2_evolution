@@ -41,3 +41,31 @@ func TestInspectDemoFile(t *testing.T) {
 		t.Fatal("esperava erro para extensão diferente de .dem")
 	}
 }
+
+func TestScanDemoDirectory(t *testing.T) {
+	root := t.TempDir()
+	nested := filepath.Join(root, "faceit")
+	gitDir := filepath.Join(root, ".git")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		t.Fatalf("erro criando subdir: %v", err)
+	}
+	if err := os.MkdirAll(gitDir, 0o755); err != nil {
+		t.Fatalf("erro criando .git: %v", err)
+	}
+
+	_ = os.WriteFile(filepath.Join(root, "b_match.dem"), []byte("1234"), 0o600)
+	_ = os.WriteFile(filepath.Join(nested, "a_match.DEM"), []byte("123456"), 0o600)
+	_ = os.WriteFile(filepath.Join(root, "ignore.txt"), []byte("x"), 0o600)
+	_ = os.WriteFile(filepath.Join(gitDir, "hidden.dem"), []byte("x"), 0o600)
+
+	entries, err := ScanDemoDirectory(root, 3)
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("esperava 2 demos encontradas, obtido %d: %+v", len(entries), entries)
+	}
+	if entries[0].FileName != "a_match.DEM" || entries[1].FileName != "b_match.dem" {
+		t.Fatalf("ordenação determinística inesperada: %+v", entries)
+	}
+}

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -112,4 +114,97 @@ func InspectDemoFile(path string) (DemoInspection, error) {
 		Ready:         true,
 		Note:          "Demo válida e identificada por SHA-256. Para extração completa nesta etapa, use 'cs2-agent db ingest' na v1 ou conecte demoinfocs-golang.",
 	}, nil
+}
+
+// DemoFileEntry resume um arquivo .dem encontrado ao varrer uma pasta local.
+type DemoFileEntry struct {
+	Path      string `json:"path"`
+	FileName  string `json:"fileName"`
+	Dir       string `json:"dir"`
+	SizeBytes int64  `json:"sizeBytes"`
+	SizeMB    string `json:"sizeMb"`
+	ModTime   string `json:"modTime"`
+}
+
+var skippedScanDirs = map[string]struct{}{
+	".git":         {},
+	"node_modules": {},
+	".venv":        {},
+	"build":        {},
+}
+
+// ScanDemoDirectory varre um diretório local em busca de arquivos .dem com ordenação determinística.
+func ScanDemoDirectory(dirPath string, maxDepth int) ([]DemoFileEntry, error) {
+	cleaned := strings.TrimSpace(dirPath)
+	if cleaned == "" {
+		return nil, errors.New("informe o caminho de uma pasta para buscar demos .dem")
+	}
+	rootInfo, err := os.Stat(cleaned)
+	if err != nil {
+		return nil, fmt.Errorf("não foi possível acessar '%s': %w", cleaned, err)
+	}
+	if !rootInfo.IsDir() {
+		return nil, fmt.Errorf("'%s' não é um diretório", cleaned)
+	}
+	if maxDepth <= 0 {
+		maxDepth = 3
+	}
+	absRoot, err := filepath.Abs(cleaned)
+	if err != nil {
+		absRoot = cleaned
+	}
+
+	out := []DemoFileEntry{}
+	walkErr := filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if path == absRoot {
+				return nil
+			}
+			if _, skip := skippedScanDirs[strings.ToLower(d.Name())]; skip {
+				return filepath.SkipDir
+			}
+			rel, relErr := filepath.Rel(absRoot, path)
+			if relErr == nil {
+				depth := strings.Count(rel, string(os.PathSeparator)) + 1
+				if depth > maxDepth {
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		if !strings.EqualFold(filepath.Ext(d.Name()), ".dem") {
+			return nil
+		}
+		info, infoErr := d.Info()
+		if infoErr != nil {
+			return nil
+		}
+		absPath, absErr := filepath.Abs(path)
+		if absErr != nil {
+			absPath = path
+		}
+		out = append(out, DemoFileEntry{
+			Path:      absPath,
+			FileName:  d.Name(),
+			Dir:       filepath.Dir(absPath),
+			SizeBytes: info.Size(),
+			SizeMB:    fmt.Sprintf("%.1f MB", float64(info.Size())/(1024*1024)),
+			ModTime:   info.ModTime().Format("2006-01-02 15:04"),
+		})
+		return nil
+	})
+	if walkErr != nil {
+		return nil, walkErr
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if !strings.EqualFold(out[i].FileName, out[j].FileName) {
+			return strings.ToLower(out[i].FileName) < strings.ToLower(out[j].FileName)
+		}
+		return out[i].Path < out[j].Path
+	})
+	return out, nil
 }

@@ -47,21 +47,21 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside
-      className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-slate-800/80 bg-[#0f141c]/95 backdrop-blur-md transition-all ${
+      className={`sticky top-0 flex h-screen shrink-0 flex-col border-r border-stone-800/90 bg-[#151412]/95 backdrop-blur-md transition-all ${
         collapsed ? "w-16" : "w-64"
       }`}
     >
-      <div className="flex items-center justify-between border-b border-slate-800/80 px-3 py-3.5">
+      <div className="flex items-center justify-between border-b border-stone-800/90 px-3 py-3.5">
         {!collapsed && (
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#5ea8e6]/35 bg-[#5ea8e6]/12 text-[#7cc0f5]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#c8a97e]/40 bg-[#c8a97e]/12 text-[#e6cfab]">
               <TacticalRadarIcon className="h-4.5 w-4.5" />
             </div>
             <div>
-              <div className="text-sm font-bold tracking-wide text-slate-100">
+              <div className="text-sm font-bold tracking-wide text-stone-100">
                 CS2 Evolution
               </div>
-              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5ea8e6]/90">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c8a97e]">
                 HUD Coach · v2
               </div>
             </div>
@@ -71,22 +71,22 @@ export function Sidebar({
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
-          className="rounded-md border border-slate-800 bg-slate-900/80 p-1.5 text-slate-400 transition-colors hover:border-[#5ea8e6]/60 hover:text-[#7cc0f5]"
+          className="rounded-md border border-stone-800 bg-[#1b1917] p-1.5 text-stone-400 transition-colors hover:border-[#c8a97e]/60 hover:text-[#e6cfab]"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
 
       {!collapsed && players.length > 0 && (
-        <div className="space-y-2.5 border-b border-slate-800/80 p-3">
+        <div className="space-y-2.5 border-b border-stone-800/90 p-3">
           <div>
-            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
               Quem sou eu
             </label>
             <select
               value={selectedSteamId}
               onChange={(e) => onSelectPlayer(e.target.value)}
-              className="w-full rounded-md border border-slate-700/80 bg-[#0d1117] px-2.5 py-1.5 text-xs text-slate-100 transition-colors focus:border-[#5ea8e6] focus:outline-none"
+              className="w-full rounded-md border border-stone-700/80 bg-[#121110] px-2.5 py-1.5 text-xs text-stone-100 transition-colors focus:border-[#c8a97e] focus:outline-none"
             >
               {players.length > 1 && <option value="">Escolha seu perfil…</option>}
               {players.map((p) => (
@@ -98,13 +98,13 @@ export function Sidebar({
           </div>
           {selectedSteamId && maps.length > 0 && (
             <div>
-              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
                 Mapa
               </label>
               <select
                 value={selectedMap}
                 onChange={(e) => onSelectMap(e.target.value)}
-                className="w-full rounded-md border border-slate-700/80 bg-[#0d1117] px-2.5 py-1.5 text-xs text-slate-100 transition-colors focus:border-[#5ea8e6] focus:outline-none"
+                className="w-full rounded-md border border-stone-700/80 bg-[#121110] px-2.5 py-1.5 text-xs text-stone-100 transition-colors focus:border-[#c8a97e] focus:outline-none"
               >
                 <option value="">Todos os mapas</option>
                 {maps.map((mp) => (
@@ -129,8 +129,8 @@ export function Sidebar({
               title={label}
               className={`flex w-full items-center gap-2.5 rounded-r-md border-l-2 px-2.5 py-2 text-left text-xs font-medium transition-colors ${
                 active
-                  ? "border-[#5ea8e6] bg-[#5ea8e6]/12 text-[#7cc0f5]"
-                  : "border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-100"
+                  ? "border-[#c8a97e] bg-[#c8a97e]/12 text-[#e6cfab]"
+                  : "border-transparent text-stone-400 hover:bg-stone-800/50 hover:text-stone-100"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -141,8 +141,8 @@ export function Sidebar({
       </nav>
 
       {!collapsed && (
-        <div className="border-t border-slate-800/80 px-3 py-2.5">
-          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+        <div className="border-t border-stone-800/90 px-3 py-2.5">
+          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
             Offline · SQLite local
           </div>

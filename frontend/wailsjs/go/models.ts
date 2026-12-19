@@ -1,5 +1,27 @@
 export namespace parser {
 	
+	export class DemoFileEntry {
+	    path: string;
+	    fileName: string;
+	    dir: string;
+	    sizeBytes: number;
+	    sizeMb: string;
+	    modTime: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new DemoFileEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.fileName = source["fileName"];
+	        this.dir = source["dir"];
+	        this.sizeBytes = source["sizeBytes"];
+	        this.sizeMb = source["sizeMb"];
+	        this.modTime = source["modTime"];
+	    }
+	}
 	export class DemoInspection {
 	    path: string;
 	    fileName: string;
@@ -136,6 +158,7 @@ export namespace store {
 	    demoSha256?: string;
 	    rulesetVersion?: string;
 	    payloadKind?: string;
+	    rawMoments?: string[];
 	    rawJson?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -148,6 +171,7 @@ export namespace store {
 	        this.demoSha256 = source["demoSha256"];
 	        this.rulesetVersion = source["rulesetVersion"];
 	        this.payloadKind = source["payloadKind"];
+	        this.rawMoments = source["rawMoments"];
 	        this.rawJson = source["rawJson"];
 	    }
 	}
@@ -176,6 +200,7 @@ export namespace store {
 	export class CoachMatchDetail {
 	    mapName: string;
 	    playerLabel: string;
+	    selectedSide: string;
 	    scoreContext: string;
 	    kdaLabel: string;
 	    headline: string;
@@ -196,6 +221,7 @@ export namespace store {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.mapName = source["mapName"];
 	        this.playerLabel = source["playerLabel"];
+	        this.selectedSide = source["selectedSide"];
 	        this.scoreContext = source["scoreContext"];
 	        this.kdaLabel = source["kdaLabel"];
 	        this.headline = source["headline"];
@@ -227,6 +253,74 @@ export namespace store {
 		    return a;
 		}
 	}
+	export class MapStatRow {
+	    mapName: string;
+	    matchesCount: number;
+	    winRate: number;
+	    winRateLabel: string;
+	    ctWinRate: number;
+	    tWinRate: number;
+	    ctLabel: string;
+	    tLabel: string;
+	    kdValue: string;
+	    adrValue: string;
+	    trendLabel: string;
+	    trendTone: string;
+	    topIssues: string[];
+	    hotZones: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MapStatRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapName = source["mapName"];
+	        this.matchesCount = source["matchesCount"];
+	        this.winRate = source["winRate"];
+	        this.winRateLabel = source["winRateLabel"];
+	        this.ctWinRate = source["ctWinRate"];
+	        this.tWinRate = source["tWinRate"];
+	        this.ctLabel = source["ctLabel"];
+	        this.tLabel = source["tLabel"];
+	        this.kdValue = source["kdValue"];
+	        this.adrValue = source["adrValue"];
+	        this.trendLabel = source["trendLabel"];
+	        this.trendTone = source["trendTone"];
+	        this.topIssues = source["topIssues"];
+	        this.hotZones = source["hotZones"];
+	    }
+	}
+	export class TrainingVideo {
+	    id: string;
+	    theme: string;
+	    title: string;
+	    channel: string;
+	    url: string;
+	    timestampLabel: string;
+	    practicalFocus: string;
+	    whenToApply: string;
+	    ruleId: string;
+	    matched: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrainingVideo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.theme = source["theme"];
+	        this.title = source["title"];
+	        this.channel = source["channel"];
+	        this.url = source["url"];
+	        this.timestampLabel = source["timestampLabel"];
+	        this.practicalFocus = source["practicalFocus"];
+	        this.whenToApply = source["whenToApply"];
+	        this.ruleId = source["ruleId"];
+	        this.matched = source["matched"];
+	    }
+	}
 	export class TeamContext {
 	    score: string;
 	    matches: string;
@@ -244,6 +338,96 @@ export namespace store {
 	        this.kda = source["kda"];
 	        this.note = source["note"];
 	    }
+	}
+	export class CombatMoment {
+	    mapName: string;
+	    situation: string;
+	    frequencyLabel: string;
+	    occurrences: number;
+	    perRoundRate: number;
+	    roundsSummary: string;
+	    ruleTitle: string;
+	    cause: string;
+	    nextAction: string;
+	    tone: string;
+	    demoSha256: string;
+	    steamId: string;
+	    ruleset: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CombatMoment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapName = source["mapName"];
+	        this.situation = source["situation"];
+	        this.frequencyLabel = source["frequencyLabel"];
+	        this.occurrences = source["occurrences"];
+	        this.perRoundRate = source["perRoundRate"];
+	        this.roundsSummary = source["roundsSummary"];
+	        this.ruleTitle = source["ruleTitle"];
+	        this.cause = source["cause"];
+	        this.nextAction = source["nextAction"];
+	        this.tone = source["tone"];
+	        this.demoSha256 = source["demoSha256"];
+	        this.steamId = source["steamId"];
+	        this.ruleset = source["ruleset"];
+	    }
+	}
+	export class CombatSummary {
+	    sideLabel: string;
+	    kdValue: string;
+	    kdaLabel: string;
+	    adrValue: string;
+	    adrTaken: string;
+	    adrHint: string;
+	    hsValue: string;
+	    hsHint: string;
+	    openingLabel: string;
+	    openingTone: string;
+	    tradeLabel: string;
+	    tradeTone: string;
+	    moments: CombatMoment[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CombatSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sideLabel = source["sideLabel"];
+	        this.kdValue = source["kdValue"];
+	        this.kdaLabel = source["kdaLabel"];
+	        this.adrValue = source["adrValue"];
+	        this.adrTaken = source["adrTaken"];
+	        this.adrHint = source["adrHint"];
+	        this.hsValue = source["hsValue"];
+	        this.hsHint = source["hsHint"];
+	        this.openingLabel = source["openingLabel"];
+	        this.openingTone = source["openingTone"];
+	        this.tradeLabel = source["tradeLabel"];
+	        this.tradeTone = source["tradeTone"];
+	        this.moments = this.convertValues(source["moments"], CombatMoment);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class HudSummary {
 	    dominantSide: string;
@@ -313,13 +497,16 @@ export namespace store {
 	    selectedSteamId: string;
 	    selectedPlayerLabel: string;
 	    selectedMap: string;
+	    selectedSide: string;
 	    needsPlayerSelection: boolean;
 	    hasMatches: boolean;
 	    headline?: CoachCallout;
 	    hudSummary?: HudSummary;
+	    combatSummary?: CombatSummary;
 	    primaryKpis: CoachKpi[];
 	    teamContext?: TeamContext;
 	    trainingPlan: CoachCallout[];
+	    trainingVideos: TrainingVideo[];
 	    combatHighlights: CoachCallout[];
 	    combatBars: CoachBarItem[];
 	    economyHighlights: CoachCallout[];
@@ -327,6 +514,7 @@ export namespace store {
 	    utilityBars: CoachBarItem[];
 	    mapTeamNotes: string[];
 	    mapSideBars: CoachBarItem[];
+	    mapComparisons: MapStatRow[];
 	    matches: CoachMatchCard[];
 	    tickExplanation: string;
 	    technicalAudit: TechnicalAudit;
@@ -342,13 +530,16 @@ export namespace store {
 	        this.selectedSteamId = source["selectedSteamId"];
 	        this.selectedPlayerLabel = source["selectedPlayerLabel"];
 	        this.selectedMap = source["selectedMap"];
+	        this.selectedSide = source["selectedSide"];
 	        this.needsPlayerSelection = source["needsPlayerSelection"];
 	        this.hasMatches = source["hasMatches"];
 	        this.headline = this.convertValues(source["headline"], CoachCallout);
 	        this.hudSummary = this.convertValues(source["hudSummary"], HudSummary);
+	        this.combatSummary = this.convertValues(source["combatSummary"], CombatSummary);
 	        this.primaryKpis = this.convertValues(source["primaryKpis"], CoachKpi);
 	        this.teamContext = this.convertValues(source["teamContext"], TeamContext);
 	        this.trainingPlan = this.convertValues(source["trainingPlan"], CoachCallout);
+	        this.trainingVideos = this.convertValues(source["trainingVideos"], TrainingVideo);
 	        this.combatHighlights = this.convertValues(source["combatHighlights"], CoachCallout);
 	        this.combatBars = this.convertValues(source["combatBars"], CoachBarItem);
 	        this.economyHighlights = this.convertValues(source["economyHighlights"], CoachCallout);
@@ -356,6 +547,7 @@ export namespace store {
 	        this.utilityBars = this.convertValues(source["utilityBars"], CoachBarItem);
 	        this.mapTeamNotes = source["mapTeamNotes"];
 	        this.mapSideBars = this.convertValues(source["mapSideBars"], CoachBarItem);
+	        this.mapComparisons = this.convertValues(source["mapComparisons"], MapStatRow);
 	        this.matches = this.convertValues(source["matches"], CoachMatchCard);
 	        this.tickExplanation = source["tickExplanation"];
 	        this.technicalAudit = this.convertValues(source["technicalAudit"], TechnicalAudit);
@@ -379,6 +571,8 @@ export namespace store {
 		    return a;
 		}
 	}
+	
+	
 	export class DatabaseStatus {
 	    path: string;
 	    exists: boolean;
@@ -401,6 +595,8 @@ export namespace store {
 	        this.triedPaths = source["triedPaths"];
 	    }
 	}
+	
+	
 	
 	
 	

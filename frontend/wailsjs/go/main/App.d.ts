@@ -3,12 +3,20 @@
 import {store} from '../models';
 import {parser} from '../models';
 
-export function GetCoachOverview(arg1:string,arg2:string):Promise<store.CoachOverview>;
+export function GetCoachOverview(arg1:string,arg2:string,arg3:string):Promise<store.CoachOverview>;
 
 export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
 
-export function GetMatchDetail(arg1:string,arg2:string,arg3:string):Promise<store.CoachMatchDetail>;
+export function GetMatchDetail(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.CoachMatchDetail>;
 
 export function InspectDemoPath(arg1:string):Promise<parser.DemoInspection>;
+
+export function OpenExternalURL(arg1:string):Promise<void>;
+
+export function ScanDemosInDirectory(arg1:string):Promise<Array<parser.DemoFileEntry>>;
+
+export function SelectDemoDirectory():Promise<string>;
+
+export function SelectDemoFile():Promise<string>;
 
 export function SetDatabasePath(arg1:string):Promise<store.DatabaseStatus>;

@@ -105,13 +105,14 @@ type TeamContext struct {
 	Note    string `json:"note"`
 }
 
-// TechnicalAudit fica oculto em drawer/accordion (IC95%, auditoria L5, SHA e JSON bruto).
+// TechnicalAudit fica oculto em drawer/accordion (IC95%, auditoria L5, ticks brutos, SHA e JSON bruto).
 type TechnicalAudit struct {
-	FocusSteamID   string `json:"focusSteamId"`
-	DemoSHA256     string `json:"demoSha256,omitempty"`
-	RulesetVersion string `json:"rulesetVersion,omitempty"`
-	PayloadKind    string `json:"payloadKind,omitempty"`
-	RawJSON        string `json:"rawJson,omitempty"`
+	FocusSteamID   string   `json:"focusSteamId"`
+	DemoSHA256     string   `json:"demoSha256,omitempty"`
+	RulesetVersion string   `json:"rulesetVersion,omitempty"`
+	PayloadKind    string   `json:"payloadKind,omitempty"`
+	RawMoments     []string `json:"rawMoments,omitempty"`
+	RawJSON        string   `json:"rawJson,omitempty"`
 }
 
 // HudSummary reúne KPIs escaneáveis para o HUD tático (sem texto longo).
@@ -135,6 +136,72 @@ type HudSummary struct {
 	KitCTTone        string  `json:"kitCtTone"` // "ok" | "attention" | "neutral"
 }
 
+// CombatMoment resume uma situação recorrente + frequência por round, sem expor tick/frame cru.
+type CombatMoment struct {
+	MapName        string  `json:"mapName"`
+	Situation      string  `json:"situation"`
+	FrequencyLabel string  `json:"frequencyLabel"`
+	Occurrences    int     `json:"occurrences"`
+	PerRoundRate   float64 `json:"perRoundRate"`
+	RoundsSummary  string  `json:"roundsSummary"`
+	RuleTitle      string  `json:"ruleTitle"`
+	Cause          string  `json:"cause"`
+	NextAction     string  `json:"nextAction"`
+	Tone           string  `json:"tone"`
+	DemoSHA256     string  `json:"demoSha256"`
+	SteamID        string  `json:"steamId"`
+	Ruleset        string  `json:"ruleset"`
+}
+
+// MapStatRow consolida estatísticas comparativas de um mapa entre múltiplas partidas.
+type MapStatRow struct {
+	MapName      string   `json:"mapName"`
+	MatchesCount int      `json:"matchesCount"`
+	WinRate      float64  `json:"winRate"`
+	WinRateLabel string   `json:"winRateLabel"`
+	CTWinRate    float64  `json:"ctWinRate"`
+	TWinRate     float64  `json:"tWinRate"`
+	CTLabel      string   `json:"ctLabel"`
+	TLabel       string   `json:"tLabel"`
+	KDValue      string   `json:"kdValue"`
+	ADRValue     string   `json:"adrValue"`
+	TrendLabel   string   `json:"trendLabel"`
+	TrendTone    string   `json:"trendTone"`
+	TopIssues    []string `json:"topIssues"`
+	HotZones     []string `json:"hotZones"`
+}
+
+// CombatSummary concentra os indicadores de Combate & Mira para o recorte ativo.
+type CombatSummary struct {
+	SideLabel    string         `json:"sideLabel"`
+	KDValue      string         `json:"kdValue"`
+	KDALabel     string         `json:"kdaLabel"`
+	ADRValue     string         `json:"adrValue"`
+	ADRTaken     string         `json:"adrTaken"`
+	ADRHint      string         `json:"adrHint"`
+	HSValue      string         `json:"hsValue"`
+	HSHint       string         `json:"hsHint"`
+	OpeningLabel string         `json:"openingLabel"`
+	OpeningTone  string         `json:"openingTone"`
+	TradeLabel   string         `json:"tradeLabel"`
+	TradeTone    string         `json:"tradeTone"`
+	Moments      []CombatMoment `json:"moments"`
+}
+
+// TrainingVideo representa um vídeo curado do YouTube vinculado a um tema de treino.
+type TrainingVideo struct {
+	ID             string `json:"id"`
+	Theme          string `json:"theme"`
+	Title          string `json:"title"`
+	Channel        string `json:"channel"`
+	URL            string `json:"url"`
+	TimestampLabel string `json:"timestampLabel"`
+	PracticalFocus string `json:"practicalFocus"`
+	WhenToApply    string `json:"whenToApply"`
+	RuleID         string `json:"ruleId"`
+	Matched        bool   `json:"matched"`
+}
+
 // CoachOverview agrega o estado da interface de treinador para um jogador/mapa.
 type CoachOverview struct {
 	Players              []PlayerIdentity `json:"players"`
@@ -142,13 +209,16 @@ type CoachOverview struct {
 	SelectedSteamID      string           `json:"selectedSteamId"`
 	SelectedPlayerLabel  string           `json:"selectedPlayerLabel"`
 	SelectedMap          string           `json:"selectedMap"`
+	SelectedSide         string           `json:"selectedSide"`
 	NeedsPlayerSelection bool             `json:"needsPlayerSelection"`
 	HasMatches           bool             `json:"hasMatches"`
 	Headline             *CoachCallout    `json:"headline,omitempty"`
 	HudSummary           *HudSummary      `json:"hudSummary,omitempty"`
+	CombatSummary        *CombatSummary   `json:"combatSummary,omitempty"`
 	PrimaryKpis          []CoachKpi       `json:"primaryKpis"`
 	TeamContext          *TeamContext     `json:"teamContext,omitempty"`
 	TrainingPlan         []CoachCallout   `json:"trainingPlan"`
+	TrainingVideos       []TrainingVideo  `json:"trainingVideos"`
 	CombatHighlights     []CoachCallout   `json:"combatHighlights"`
 	CombatBars           []CoachBarItem   `json:"combatBars"`
 	EconomyHighlights    []CoachCallout   `json:"economyHighlights"`
@@ -156,6 +226,7 @@ type CoachOverview struct {
 	UtilityBars          []CoachBarItem   `json:"utilityBars"`
 	MapTeamNotes         []string         `json:"mapTeamNotes"`
 	MapSideBars          []CoachBarItem   `json:"mapSideBars"`
+	MapComparisons       []MapStatRow     `json:"mapComparisons"`
 	Matches              []CoachMatchCard `json:"matches"`
 	TickExplanation      string           `json:"tickExplanation"`
 	TechnicalAudit       TechnicalAudit   `json:"technicalAudit"`
@@ -165,6 +236,7 @@ type CoachOverview struct {
 type CoachMatchDetail struct {
 	MapName         string               `json:"mapName"`
 	PlayerLabel     string               `json:"playerLabel"`
+	SelectedSide    string               `json:"selectedSide"`
 	ScoreContext    string               `json:"scoreContext"`
 	KDALabel        string               `json:"kdaLabel"`
 	Headline        string               `json:"headline"`
@@ -584,8 +656,155 @@ func pct(v float64) string {
 	return fmt.Sprintf("%.0f%%", v*100)
 }
 
+func normalizeSideFilter(side string) string {
+	switch strings.ToLower(strings.TrimSpace(side)) {
+	case "ct":
+		return "ct"
+	case "tr", "t":
+		return "tr"
+	default:
+		return "all"
+	}
+}
+
+func sideFilterLabel(side string) string {
+	switch side {
+	case "ct":
+		return "CT"
+	case "tr":
+		return "TR"
+	default:
+		return "Geral"
+	}
+}
+
+var curatedTrainingVideos = []TrainingVideo{
+	{
+		ID:             "vid-mov-taco-strafe",
+		Theme:          "Mira & Movimentação",
+		Title:          "Mecânica de Freio (Counter-Strafing), Controle de Spray e Previsão de Cenário",
+		Channel:        "TACOCS",
+		URL:            "https://www.youtube.com/watch?v=rwaukteFbFI&t=33s",
+		TimestampLabel: "00:33–03:36",
+		PracticalFocus: "Aplicar counter-strafe com tecla oposta, controlar o recuo inicial e antecipar ângulos com a mira.",
+		WhenToApply:    "Quando o diagnóstico indicar tiros em movimento ou dificuldade de parada antes de disparar.",
+		RuleID:         "RULE-MOV-001",
+	},
+	{
+		ID:             "vid-mov-voo-aiming",
+		Theme:          "Mira & Movimentação",
+		Title:          "Stop AIMING Like a Noob // CS2 Aiming Guide",
+		Channel:        "voocsgo",
+		URL:            "https://www.youtube.com/watch?v=DN3gxr5Tpus",
+		TimestampLabel: "Vídeo completo",
+		PracticalFocus: "Combinar pre-stopping, visualização de ângulos e microajustes após o primeiro tiro.",
+		WhenToApply:    "Quando abrir ângulos e trocar tiros priorizando posicionamento de mira e controle de passo.",
+		RuleID:         "RULE-MOV-001",
+	},
+	{
+		ID:             "vid-trd-taco-mirage",
+		Theme:          "Trocas & Abertura",
+		Title:          "Taco analisa DEMO de inscrito na FACEIT sem dó (ep. 3)",
+		Channel:        "TACOCS",
+		URL:            "https://www.youtube.com/watch?v=iEeGLj2pVQ0",
+		TimestampLabel: "Vídeo completo",
+		PracticalFocus: "Dosar agressividade e evitar entrar sozinho em áreas perigosas sem suporte ou sincronização.",
+		WhenToApply:    "Quando morrer isolado (sem troca) no ataque ou em situações de retake.",
+		RuleID:         "RULE-TRD-001",
+	},
+	{
+		ID:             "vid-trd-taco-cache",
+		Theme:          "Trocas & Abertura",
+		Title:          "Como DOMINAR a NOVA CACHE de CT igual um PRO PLAYER",
+		Channel:        "TACOCS",
+		URL:            "https://www.youtube.com/watch?v=43zidXO_8GE",
+		TimestampLabel: "Vídeo completo",
+		PracticalFocus: "Coordenar posicionamento cruzado e utilitários CT para apoiar trocas e segurar o meio.",
+		WhenToApply:    "Quando jogar de CT e precisar evitar mortes isoladas e sincronizar rotações.",
+		RuleID:         "RULE-TRD-001",
+	},
+	{
+		ID:             "vid-opn-dnx-dust2",
+		Theme:          "Trocas & Abertura",
+		Title:          "Dicas práticas para não perder trocação no CS2",
+		Channel:        "DNX - CSGO",
+		URL:            "https://www.youtube.com/watch?v=Gc5uzOWfe2M&t=445s",
+		TimestampLabel: "07:25–08:19",
+		PracticalFocus: "Ler o radar para antecipar posições e usar strafe + utilitários para abrir duelos vantajosos.",
+		WhenToApply:    "Quando disputar duelos de abertura (FK/FD) ou avanços de bombsite.",
+		RuleID:         "RULE-OPN-001",
+	},
+	{
+		ID:             "vid-utl-devil-flash",
+		Theme:          "Utilitários & Economia",
+		Title:          "Maitriser les Flash sur CS2 #1 (Pop-flash e suporte)",
+		Channel:        "DEVIL",
+		URL:            "https://www.youtube.com/watch?v=6Bdo4Cg5tQM&t=170s",
+		TimestampLabel: "02:50–11:15",
+		PracticalFocus: "Executar pop-flashes rápidas, dosar força do arremesso e evitar cegar aliados.",
+		WhenToApply:    "Quando utilitárias estiverem ficando sem uso ao cair ou cegando companheiros.",
+		RuleID:         "RULE-UTL-001",
+	},
+	{
+		ID:             "vid-eco-taco-pistols",
+		Theme:          "Utilitários & Economia",
+		Title:          "Como vencer os rounds PISTOLS no CS2 (aula completa)",
+		Channel:        "TACOCS",
+		URL:            "https://www.youtube.com/watch?v=z2j0JESdxYE&t=15s",
+		TimestampLabel: "00:15+",
+		PracticalFocus: "Adaptar cadência de tiro, distância de combate e mira ao tipo de pistola e economia.",
+		WhenToApply:    "Quando disputar rounds pistol ou eco exigindo disciplina e gestão de risco.",
+		RuleID:         "RULE-ECO-001",
+	},
+	{
+		ID:             "vid-eco-dnx-solo",
+		Theme:          "Utilitários & Economia",
+		Title:          "Dicas para melhorar e gerir economia em solo queue no CS2",
+		Channel:        "DNX - CSGO",
+		URL:            "https://www.youtube.com/watch?v=fEdjAY5rUiY&t=466s",
+		TimestampLabel: "07:46–14:33",
+		PracticalFocus: "Evitar compras desesperadas, segurar economia com disciplina e buscar trocas em equipe.",
+		WhenToApply:    "Quando houver compras desalinhadas com o time ou rounds econômicos difíceis.",
+		RuleID:         "RULE-ECO-001",
+	},
+}
+
+func themeOrder(theme string) int {
+	switch theme {
+	case "Mira & Movimentação":
+		return 0
+	case "Trocas & Abertura":
+		return 1
+	case "Utilitários & Economia":
+		return 2
+	default:
+		return 3
+	}
+}
+
+func buildTrainingVideos(ruleHits map[string]int) []TrainingVideo {
+	out := make([]TrainingVideo, 0, len(curatedTrainingVideos))
+	for _, v := range curatedTrainingVideos {
+		item := v
+		item.Matched = ruleHits[v.RuleID] > 0
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Matched != out[j].Matched {
+			return out[i].Matched
+		}
+		ti, tj := themeOrder(out[i].Theme), themeOrder(out[j].Theme)
+		if ti != tj {
+			return ti < tj
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
 // GetCoachOverview lê o SQLite e monta o estado de treinador sem misturar múltiplos jogadores.
-func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (CoachOverview, error) {
+func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sideFilter string) (CoachOverview, error) {
+	activeSide := normalizeSideFilter(sideFilter)
 	db, _, _, err := openReadOnly(dbPath)
 	if err != nil {
 		return CoachOverview{}, err
@@ -598,19 +817,22 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 	}
 	if len(allRows) == 0 {
 		return CoachOverview{
-			Players:         []PlayerIdentity{},
-			AvailableMaps:   []string{},
-			PrimaryKpis:     []CoachKpi{},
-			TrainingPlan:    []CoachCallout{},
-			CombatHighlights: []CoachCallout{},
-			CombatBars:      []CoachBarItem{},
+			Players:           []PlayerIdentity{},
+			AvailableMaps:     []string{},
+			SelectedSide:      activeSide,
+			PrimaryKpis:       []CoachKpi{},
+			TrainingPlan:      []CoachCallout{},
+			TrainingVideos:    buildTrainingVideos(nil),
+			CombatHighlights:  []CoachCallout{},
+			CombatBars:        []CoachBarItem{},
 			EconomyHighlights: []CoachCallout{},
-			EconomyBars:     []CoachBarItem{},
-			UtilityBars:     []CoachBarItem{},
-			MapTeamNotes:    []string{},
-			MapSideBars:     []CoachBarItem{},
-			Matches:         []CoachMatchCard{},
-			TickExplanation: tickExplanationText,
+			EconomyBars:       []CoachBarItem{},
+			UtilityBars:       []CoachBarItem{},
+			MapTeamNotes:      []string{},
+			MapSideBars:       []CoachBarItem{},
+			MapComparisons:    []MapStatRow{},
+			Matches:           []CoachMatchCard{},
+			TickExplanation:   tickExplanationText,
 		}, nil
 	}
 
@@ -630,10 +852,12 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 			return CoachOverview{
 				Players:              players,
 				AvailableMaps:        []string{},
+				SelectedSide:         activeSide,
 				NeedsPlayerSelection: true,
 				HasMatches:           true,
 				PrimaryKpis:          []CoachKpi{},
 				TrainingPlan:         []CoachCallout{},
+				TrainingVideos:       buildTrainingVideos(nil),
 				CombatHighlights:     []CoachCallout{},
 				CombatBars:           []CoachBarItem{},
 				EconomyHighlights:    []CoachCallout{},
@@ -641,6 +865,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 				UtilityBars:          []CoachBarItem{},
 				MapTeamNotes:         []string{},
 				MapSideBars:          []CoachBarItem{},
+				MapComparisons:       []MapStatRow{},
 				Matches:              []CoachMatchCard{},
 				TickExplanation:      tickExplanationText,
 			}, nil
@@ -678,34 +903,93 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 	var kills, deaths, assists, openK, openD int
 	ruleHits := map[string]int{}
 	ruleTarget := map[string]rawRow{}
-	var adrSum, adrTakenSum float64
-	var adrCount, kitRounds, kitEligible, misalignedTotal, econEligible, zeroKitRounds int
+	var adrSum, adrTakenSum, headRateSum, legsRateSum float64
+	var adrCount, hitgroupCount, kitRounds, kitEligible, misalignedTotal, econEligible, zeroKitRounds int
 	var utilDeaths, utilEligible, utilTotal, flashLost, smokeLost, molyLost, heLost int
 	var ctPlayed, ctWon, tPlayed, tWon int
 	var matches []CoachMatchCard
+	var allMoments []CombatMoment
+	type mapAcc struct {
+		matches   int
+		won       int
+		lost      int
+		ctPlayed  int
+		ctWon     int
+		tPlayed   int
+		tWon      int
+		kills     int
+		deaths    int
+		adrSum    float64
+		adrCount  int
+		winRates  []float64
+		issueHits map[string]int
+		zoneHits  map[string]int
+	}
+	mapStats := map[string]*mapAcc{}
 
 	for _, r := range rows {
-		totalRounds += r.RoundsTotal
-		validRounds += r.RoundsValid
-		wonRounds += r.RoundsWon
-		lostRounds += r.RoundsLost
-		kills += r.Kills
-		deaths += r.Deaths
-		assists += r.Assists
-
 		diag, bundle := decodePayload(r)
-		if ct, ok := diag.Aggregations.BySide["CT"]; ok {
-			openK += ct.OpeningKills
-			openD += ct.OpeningDeath
+		ct, hasCT := diag.Aggregations.BySide["CT"]
+		if hasCT {
 			ctPlayed += ct.RoundsPlayed
 			ctWon += ct.RoundsWon
 		}
-		if tr, ok := diag.Aggregations.BySide["T"]; ok {
-			openK += tr.OpeningKills
-			openD += tr.OpeningDeath
+		tr, hasTR := diag.Aggregations.BySide["T"]
+		if hasTR {
 			tPlayed += tr.RoundsPlayed
 			tWon += tr.RoundsWon
 		}
+
+		// Estatísticas respeitando o filtro de lado com fallback seguro caso by_side não exista.
+		rowTotal := r.RoundsTotal
+		rowValid := r.RoundsValid
+		rowWon := r.RoundsWon
+		rowLost := r.RoundsLost
+		rowK := r.Kills
+		rowD := r.Deaths
+		rowA := r.Assists
+		rowOpenK := 0
+		rowOpenD := 0
+		if hasCT {
+			rowOpenK += ct.OpeningKills
+			rowOpenD += ct.OpeningDeath
+		}
+		if hasTR {
+			rowOpenK += tr.OpeningKills
+			rowOpenD += tr.OpeningDeath
+		}
+
+		if activeSide == "ct" && hasCT && ct.RoundsPlayed > 0 {
+			rowTotal = ct.RoundsPlayed
+			rowValid = ct.RoundsPlayed
+			rowWon = ct.RoundsWon
+			rowLost = ct.RoundsPlayed - ct.RoundsWon
+			rowK = ct.Kills
+			rowD = ct.Deaths
+			rowA = ct.Assists
+			rowOpenK = ct.OpeningKills
+			rowOpenD = ct.OpeningDeath
+		} else if activeSide == "tr" && hasTR && tr.RoundsPlayed > 0 {
+			rowTotal = tr.RoundsPlayed
+			rowValid = tr.RoundsPlayed
+			rowWon = tr.RoundsWon
+			rowLost = tr.RoundsPlayed - tr.RoundsWon
+			rowK = tr.Kills
+			rowD = tr.Deaths
+			rowA = tr.Assists
+			rowOpenK = tr.OpeningKills
+			rowOpenD = tr.OpeningDeath
+		}
+
+		totalRounds += rowTotal
+		validRounds += rowValid
+		wonRounds += rowWon
+		lostRounds += rowLost
+		kills += rowK
+		deaths += rowD
+		assists += rowA
+		openK += rowOpenK
+		openD += rowOpenD
 
 		rules := parseRules(r.TriggeredRulesJSON)
 		shortTags := make([]string, 0, len(rules))
@@ -719,11 +1003,147 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 			}
 		}
 
+		type groupKey struct {
+			ruleID  string
+			context string
+		}
+		type groupAcc struct {
+			title      string
+			cause      string
+			nextAction string
+			tone       string
+			rounds     []int
+			seenRound  map[int]struct{}
+			count      int
+		}
+		groupedEv := map[groupKey]*groupAcc{}
+		for _, p := range diag.Priorities {
+			rc := ruleCopyMap[p.RuleID]
+			tone := "attention"
+			if p.Severity == "high" {
+				tone = "priority"
+			}
+			for _, ev := range p.EvidenceSample {
+				ctx := strings.TrimSpace(ev.Context)
+				k := groupKey{ruleID: p.RuleID, context: ctx}
+				g, exists := groupedEv[k]
+				if !exists {
+					g = &groupAcc{
+						title:      firstNonEmpty(rc.title, p.Title),
+						cause:      firstNonEmpty(rc.cause, p.Title),
+						nextAction: firstNonEmpty(p.RecommendedFocus, rc.action),
+						tone:       tone,
+						seenRound:  map[int]struct{}{},
+					}
+					groupedEv[k] = g
+				}
+				g.count++
+				if ev.Round > 0 {
+					if _, ok := g.seenRound[ev.Round]; !ok {
+						g.seenRound[ev.Round] = struct{}{}
+						g.rounds = append(g.rounds, ev.Round)
+					}
+				}
+			}
+		}
+		denomRounds := rowValid
+		if denomRounds <= 0 {
+			denomRounds = 1
+		}
+		for k, g := range groupedEv {
+			sort.Ints(g.rounds)
+			roundTags := make([]string, 0, len(g.rounds))
+			for _, rn := range g.rounds {
+				roundTags = append(roundTags, fmt.Sprintf("R%d", rn))
+			}
+			situation := g.title
+			if k.context != "" {
+				situation = k.context + " · " + g.title
+			}
+			rate := float64(g.count) / float64(denomRounds)
+			freqLabel := fmt.Sprintf("%dx na partida · %.2f/round", g.count, rate)
+			roundsSummary := "Rounds variados"
+			if len(roundTags) > 0 {
+				roundsSummary = strings.Join(roundTags, ", ")
+			}
+			allMoments = append(allMoments, CombatMoment{
+				MapName:        r.Map,
+				Situation:      situation,
+				FrequencyLabel: freqLabel,
+				Occurrences:    g.count,
+				PerRoundRate:   rate,
+				RoundsSummary:  roundsSummary,
+				RuleTitle:      g.title,
+				Cause:          g.cause,
+				NextAction:     g.nextAction,
+				Tone:           g.tone,
+				DemoSHA256:     r.DemoSHA256,
+				SteamID:        r.FocusSteamID,
+				Ruleset:        r.RulesetVersion,
+			})
+		}
+
+		// Acumula comparativo por mapa entre múltiplas partidas.
+		ma, ok := mapStats[r.Map]
+		if !ok {
+			ma = &mapAcc{
+				issueHits: map[string]int{},
+				zoneHits:  map[string]int{},
+			}
+			mapStats[r.Map] = ma
+		}
+		ma.matches++
+		ma.won += rowWon
+		ma.lost += rowLost
+		ma.kills += rowK
+		ma.deaths += rowD
+		if hasCT {
+			ma.ctPlayed += ct.RoundsPlayed
+			ma.ctWon += ct.RoundsWon
+		}
+		if hasTR {
+			ma.tPlayed += tr.RoundsPlayed
+			ma.tWon += tr.RoundsWon
+		}
+		if rowWon+rowLost > 0 {
+			ma.winRates = append(ma.winRates, float64(rowWon)/float64(rowWon+rowLost))
+		}
+		for _, rid := range rules {
+			if rc, exists := ruleCopyMap[rid]; exists {
+				ma.issueHits[rc.short]++
+			}
+		}
+		if bundle != nil {
+			if bundle.CombatSignals != nil {
+				ma.adrSum += bundle.CombatSignals.Adr.Adr
+				ma.adrCount++
+			}
+			if bundle.Insights != nil {
+				for _, h := range bundle.Insights.ZoneHotspots {
+					name := strings.TrimSpace(h.Name)
+					if name == "" {
+						continue
+					}
+					if h.Kind == "site" {
+						ma.zoneHits["Site "+name] += h.SitePlants
+					} else {
+						ma.zoneHits[name] += h.Deaths
+					}
+				}
+			}
+		}
+
 		if bundle != nil {
 			if bundle.CombatSignals != nil {
 				adrSum += bundle.CombatSignals.Adr.Adr
 				adrTakenSum += bundle.CombatSignals.Adr.Taken
 				adrCount++
+				hg := bundle.CombatSignals.Hitgroup
+				if hg.Status != "insufficient_data" && (hg.HeadRate > 0 || hg.LegsRate > 0) {
+					headRateSum += hg.HeadRate
+					legsRateSum += hg.LegsRate
+					hitgroupCount++
+				}
 			}
 			if bundle.EconomySignals != nil {
 				kitRounds += bundle.EconomySignals.Kit.KitRounds
@@ -744,13 +1164,17 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 			}
 		}
 
-		kdVal := float64(r.Kills)
-		if r.Deaths > 0 {
-			kdVal = float64(r.Kills) / float64(r.Deaths)
+		kdVal := float64(rowK)
+		if rowD > 0 {
+			kdVal = float64(rowK) / float64(rowD)
 		}
 		pLabel := playerLabel
 		if r.PlayerName.Valid && strings.TrimSpace(r.PlayerName.String) != "" {
 			pLabel = r.PlayerName.String
+		}
+		roundsLabel := fmt.Sprintf("%d/%d rounds válidos", rowValid, rowTotal)
+		if activeSide != "all" {
+			roundsLabel = fmt.Sprintf("%d rounds (%s)", rowValid, sideFilterLabel(activeSide))
 		}
 		matches = append(matches, CoachMatchCard{
 			DemoSHA256:      r.DemoSHA256,
@@ -758,10 +1182,10 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 			RulesetVersion:  r.RulesetVersion,
 			MapName:         r.Map,
 			PlayerLabel:     pLabel,
-			ScoreLabel:      fmt.Sprintf("%d–%d", r.RoundsWon, r.RoundsLost),
-			KDALabel:        fmt.Sprintf("%d/%d/%d", r.Kills, r.Deaths, r.Assists),
+			ScoreLabel:      fmt.Sprintf("%d–%d", rowWon, rowLost),
+			KDALabel:        fmt.Sprintf("%d/%d/%d", rowK, rowD, rowA),
 			KDValue:         fmt.Sprintf("%.2f", kdVal),
-			RoundsLabel:     fmt.Sprintf("%d/%d rounds válidos", r.RoundsValid, r.RoundsTotal),
+			RoundsLabel:     roundsLabel,
 			FocusTags:       shortTags,
 			HasFullAnalysis: r.HasAuxiliarySignals == 1,
 		})
@@ -829,6 +1253,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 		openTone = "attention"
 	}
 	adrStr := "—"
+	adrTakenStr := "—"
 	adrHint := "Sem dados de combate nas demos"
 	adrTone := "neutral"
 	var combatBars []CoachBarItem
@@ -837,6 +1262,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 		avgTaken := adrTakenSum / float64(adrCount)
 		diff := avgAdr - avgTaken
 		adrStr = fmt.Sprintf("%.0f", avgAdr)
+		adrTakenStr = fmt.Sprintf("%.0f", avgTaken)
 		adrHint = fmt.Sprintf("%+.0f de saldo/round", diff)
 		if diff >= 0 {
 			adrTone = "ok"
@@ -846,6 +1272,18 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 		combatBars = append(combatBars,
 			CoachBarItem{Label: "Dano causado", Ratio: clamp01(avgAdr / 120), Display: fmt.Sprintf("%.0f/round", avgAdr), Tone: "ok"},
 			CoachBarItem{Label: "Dano sofrido", Ratio: clamp01(avgTaken / 120), Display: fmt.Sprintf("%.0f/round", avgTaken), Tone: "attention"},
+		)
+	}
+	hsStr := "—"
+	hsHint := "Ingira demo completa para HS%"
+	if hitgroupCount > 0 {
+		avgHead := headRateSum / float64(hitgroupCount)
+		avgLegs := legsRateSum / float64(hitgroupCount)
+		hsStr = pct(avgHead)
+		hsHint = fmt.Sprintf("Acertos na cabeça · pernas %s", pct(avgLegs))
+		combatBars = append(combatBars,
+			CoachBarItem{Label: "Acertos na cabeça (HS%)", Ratio: clamp01(avgHead), Display: hsStr, Tone: "ok"},
+			CoachBarItem{Label: "Acertos nas pernas", Ratio: clamp01(avgLegs), Display: pct(avgLegs), Tone: "neutral"},
 		)
 	}
 
@@ -982,15 +1420,149 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 		KitCTTone:        kitTone,
 	}
 
+	combatHighlights := make([]CoachCallout, 0, 3)
+	for _, c := range trainingPlan {
+		if c.RuleID == "RULE-MOV-001" || c.RuleID == "RULE-OPN-001" || c.RuleID == "RULE-TRD-001" {
+			combatHighlights = append(combatHighlights, c)
+		}
+	}
+
+	sort.Slice(allMoments, func(i, j int) bool {
+		if allMoments[i].Occurrences != allMoments[j].Occurrences {
+			return allMoments[i].Occurrences > allMoments[j].Occurrences
+		}
+		if allMoments[i].PerRoundRate != allMoments[j].PerRoundRate {
+			return allMoments[i].PerRoundRate > allMoments[j].PerRoundRate
+		}
+		if allMoments[i].MapName != allMoments[j].MapName {
+			return allMoments[i].MapName < allMoments[j].MapName
+		}
+		return allMoments[i].Situation < allMoments[j].Situation
+	})
+	combatMoments := make([]CombatMoment, 0, 12)
+	for _, m := range allMoments {
+		if len(combatMoments) >= 12 {
+			break
+		}
+		combatMoments = append(combatMoments, m)
+	}
+
+	mapNames := make([]string, 0, len(mapStats))
+	for name := range mapStats {
+		mapNames = append(mapNames, name)
+	}
+	sort.Slice(mapNames, func(i, j int) bool {
+		if mapStats[mapNames[i]].matches != mapStats[mapNames[j]].matches {
+			return mapStats[mapNames[i]].matches > mapStats[mapNames[j]].matches
+		}
+		return mapNames[i] < mapNames[j]
+	})
+	mapComparisons := make([]MapStatRow, 0, len(mapNames))
+	for _, mName := range mapNames {
+		ma := mapStats[mName]
+		mWR := 0.0
+		if ma.won+ma.lost > 0 {
+			mWR = float64(ma.won) / float64(ma.won+ma.lost)
+		}
+		mCTWR := 0.0
+		if ma.ctPlayed > 0 {
+			mCTWR = float64(ma.ctWon) / float64(ma.ctPlayed)
+		}
+		mTWR := 0.0
+		if ma.tPlayed > 0 {
+			mTWR = float64(ma.tWon) / float64(ma.tPlayed)
+		}
+		mKD := float64(ma.kills)
+		if ma.deaths > 0 {
+			mKD = float64(ma.kills) / float64(ma.deaths)
+		}
+		mADR := "—"
+		if ma.adrCount > 0 {
+			mADR = fmt.Sprintf("%.0f", ma.adrSum/float64(ma.adrCount))
+		}
+		trendLabel := "Base inicial"
+		trendTone := "neutral"
+		if len(ma.winRates) >= 2 {
+			mid := len(ma.winRates) / 2
+			var first, second float64
+			for i := 0; i < mid; i++ {
+				first += ma.winRates[i]
+			}
+			first /= float64(mid)
+			for i := mid; i < len(ma.winRates); i++ {
+				second += ma.winRates[i]
+			}
+			second /= float64(len(ma.winRates) - mid)
+			switch {
+			case second-first >= 0.08:
+				trendLabel = "Em alta"
+				trendTone = "ok"
+			case first-second >= 0.08:
+				trendLabel = "Em queda"
+				trendTone = "attention"
+			default:
+				trendLabel = "Estável"
+				trendTone = "neutral"
+			}
+		}
+		topIssues := topMapKeys(ma.issueHits, 3)
+		hotZones := topMapKeys(ma.zoneHits, 3)
+		mapComparisons = append(mapComparisons, MapStatRow{
+			MapName:      mName,
+			MatchesCount: ma.matches,
+			WinRate:      mWR,
+			WinRateLabel: pct(mWR),
+			CTWinRate:    mCTWR,
+			TWinRate:     mTWR,
+			CTLabel:      pct(mCTWR),
+			TLabel:       pct(mTWR),
+			KDValue:      fmt.Sprintf("%.2f", mKD),
+			ADRValue:     mADR,
+			TrendLabel:   trendLabel,
+			TrendTone:    trendTone,
+			TopIssues:    topIssues,
+			HotZones:     hotZones,
+		})
+	}
+
+	tradeLabel := "Sem alertas"
+	tradeTone := "ok"
+	if trHits := ruleHits["RULE-TRD-001"]; trHits > 0 {
+		tradeLabel = fmt.Sprintf("%d partida(s) c/ alerta", trHits)
+		if trHits >= 2 {
+			tradeTone = "priority"
+		} else {
+			tradeTone = "attention"
+		}
+	}
+
+	combatSummary := &CombatSummary{
+		SideLabel:    sideFilterLabel(activeSide),
+		KDValue:      fmt.Sprintf("%.2f", kd),
+		KDALabel:     fmt.Sprintf("%d/%d/%d", kills, deaths, assists),
+		ADRValue:     adrStr,
+		ADRTaken:     adrTakenStr,
+		ADRHint:      adrHint,
+		HSValue:      hsStr,
+		HSHint:       hsHint,
+		OpeningLabel: fmt.Sprintf("%d FK / %d FD (%+d)", openK, openD, openDiff),
+		OpeningTone:  openTone,
+		TradeLabel:   tradeLabel,
+		TradeTone:    tradeTone,
+		Moments:      combatMoments,
+	}
+
 	return CoachOverview{
 		Players:             players,
 		AvailableMaps:       availableMaps,
 		SelectedSteamID:     activeSID,
 		SelectedPlayerLabel: playerLabel,
 		SelectedMap:         activeMap,
+		SelectedSide:        activeSide,
 		HasMatches:          true,
 		Headline:            headline,
 		HudSummary:          hudSummary,
+		CombatSummary:       combatSummary,
 		PrimaryKpis: []CoachKpi{
 			{Label: "Impacto nas aberturas", Value: fmt.Sprintf("%+d", openDiff), Hint: fmt.Sprintf("%d venc. / %d perd.", openK, openD), Tone: openTone, Badge: "Duelos iniciais"},
 			{Label: "Dano por round", Value: adrStr, Hint: adrHint, Tone: adrTone, Badge: "Combate"},
@@ -1004,13 +1576,15 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 			Note:    "Resultado do time serve como contexto — sua evolução real aparece nos hábitos individuais acima.",
 		},
 		TrainingPlan:      trainingPlan,
-		CombatHighlights:  []CoachCallout{},
+		TrainingVideos:    buildTrainingVideos(ruleHits),
+		CombatHighlights:  combatHighlights,
 		CombatBars:        combatBars,
 		EconomyHighlights: economyHighlights,
 		EconomyBars:       economyBars,
 		UtilityBars:       utilityBars,
 		MapTeamNotes:      []string{},
 		MapSideBars:       mapSideBars,
+		MapComparisons:    mapComparisons,
 		Matches:           matches,
 		TickExplanation:   tickExplanationText,
 		TechnicalAudit: TechnicalAudit{
@@ -1020,7 +1594,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string) (Co
 }
 
 // GetMatchDetail retorna a visão detalhada de 1 partida com auditoria técnica isolada.
-func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rulesetVersion string) (CoachMatchDetail, error) {
+func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rulesetVersion string, sideFilter string) (CoachMatchDetail, error) {
+	activeSide := normalizeSideFilter(sideFilter)
 	db, _, _, err := openReadOnly(dbPath)
 	if err != nil {
 		return CoachMatchDetail{}, err
@@ -1050,15 +1625,58 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 	}
 
 	focusItems := make([]CoachCallout, 0, len(diag.Priorities))
+	var rawMoments []string
 	for _, p := range diag.Priorities {
 		rc := ruleCopyMap[p.RuleID]
-		moments := make([]string, 0, len(p.EvidenceSample))
+		ctxCounts := map[string]int{}
+		ctxRounds := map[string][]int{}
+		ctxSeen := map[string]map[int]struct{}{}
 		for _, ev := range p.EvidenceSample {
-			m := parser.FormatMoment(ev.Round, ev.Tick)
+			// Preserva referência técnica bruta apenas dentro do drawer recolhido.
+			raw := parser.FormatMoment(ev.Round, ev.Tick)
 			if strings.TrimSpace(ev.Context) != "" {
-				m += " · " + strings.TrimSpace(ev.Context)
+				raw += " · " + strings.TrimSpace(ev.Context)
 			}
-			moments = append(moments, m)
+			rawMoments = append(rawMoments, raw)
+
+			label := strings.TrimSpace(ev.Context)
+			if label == "" {
+				label = "Situação geral"
+			}
+			ctxCounts[label]++
+			if _, ok := ctxSeen[label]; !ok {
+				ctxSeen[label] = map[int]struct{}{}
+			}
+			if ev.Round > 0 {
+				if _, exists := ctxSeen[label][ev.Round]; !exists {
+					ctxSeen[label][ev.Round] = struct{}{}
+					ctxRounds[label] = append(ctxRounds[label], ev.Round)
+				}
+			}
+		}
+		labels := make([]string, 0, len(ctxCounts))
+		for lbl := range ctxCounts {
+			labels = append(labels, lbl)
+		}
+		sort.Slice(labels, func(i, j int) bool {
+			if ctxCounts[labels[i]] != ctxCounts[labels[j]] {
+				return ctxCounts[labels[i]] > ctxCounts[labels[j]]
+			}
+			return labels[i] < labels[j]
+		})
+		moments := make([]string, 0, len(labels))
+		for _, lbl := range labels {
+			rounds := ctxRounds[lbl]
+			sort.Ints(rounds)
+			rTags := make([]string, 0, len(rounds))
+			for _, rn := range rounds {
+				rTags = append(rTags, fmt.Sprintf("R%d", rn))
+			}
+			chip := fmt.Sprintf("%s · %dx", lbl, ctxCounts[lbl])
+			if len(rTags) > 0 {
+				chip += fmt.Sprintf(" (%s)", strings.Join(rTags, ", "))
+			}
+			moments = append(moments, chip)
 		}
 		tone := "attention"
 		if p.Severity == "high" {
@@ -1147,11 +1765,22 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 		}
 	}
 
+	scoreContext := fmt.Sprintf("Contexto de equipe: %d–%d", target.RoundsWon, target.RoundsLost)
+	kdaLabel := fmt.Sprintf("%d abates / %d mortes / %d assistências", target.Kills, target.Deaths, target.Assists)
+	if activeSide == "ct" && ct.RoundsPlayed > 0 {
+		scoreContext = fmt.Sprintf("Lado CT: %dV–%dD", ct.RoundsWon, ct.RoundsPlayed-ct.RoundsWon)
+		kdaLabel = fmt.Sprintf("%d abates / %d mortes / %d assistências (CT)", ct.Kills, ct.Deaths, ct.Assists)
+	} else if activeSide == "tr" && tr.RoundsPlayed > 0 {
+		scoreContext = fmt.Sprintf("Lado TR: %dV–%dD", tr.RoundsWon, tr.RoundsPlayed-tr.RoundsWon)
+		kdaLabel = fmt.Sprintf("%d abates / %d mortes / %d assistências (TR)", tr.Kills, tr.Deaths, tr.Assists)
+	}
+
 	return CoachMatchDetail{
 		MapName:         target.Map,
 		PlayerLabel:     pLabel,
-		ScoreContext:    fmt.Sprintf("Contexto de equipe: %d–%d", target.RoundsWon, target.RoundsLost),
-		KDALabel:        fmt.Sprintf("%d abates / %d mortes / %d assistências", target.Kills, target.Deaths, target.Assists),
+		SelectedSide:    activeSide,
+		ScoreContext:    scoreContext,
+		KDALabel:        kdaLabel,
 		Headline:        headline,
 		FocusItems:      focusItems,
 		Recommendations: recs,
@@ -1165,9 +1794,27 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 			DemoSHA256:     target.DemoSHA256,
 			RulesetVersion: target.RulesetVersion,
 			PayloadKind:    target.PayloadKind,
+			RawMoments:     rawMoments,
 			RawJSON:        target.PayloadJSON,
 		},
 	}, nil
+}
+
+func topMapKeys(counts map[string]int, limit int) []string {
+	keys := make([]string, 0, len(counts))
+	for k := range counts {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if counts[keys[i]] != counts[keys[j]] {
+			return counts[keys[i]] > counts[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	if len(keys) > limit {
+		keys = keys[:limit]
+	}
+	return keys
 }
 
 func clamp01(v float64) float64 {

@@ -67,7 +67,7 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	dbPath := createTestDB(t)
 
 	// Sem jogador selecionado com 2 perfis -> bloqueia mistura silenciosa
-	overview, err := GetCoachOverview(dbPath, "", "")
+	overview, err := GetCoachOverview(dbPath, "", "", "all")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	}
 
 	// Selecionando jogador 1 -> carrega KPIs e plano sem misturar com jogador 2
-	chosen, err := GetCoachOverview(dbPath, "76561198000000001", "")
+	chosen, err := GetCoachOverview(dbPath, "76561198000000001", "", "all")
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
@@ -92,13 +92,62 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	if chosen.HudSummary.DominantSide != "Equilibrado" {
 		t.Fatalf("esperava DominantSide 'Equilibrado', obtido '%s'", chosen.HudSummary.DominantSide)
 	}
+	if chosen.CombatSummary == nil || len(chosen.CombatSummary.Moments) == 0 {
+		t.Fatalf("esperava CombatSummary.Moments preenchido, obtido %+v", chosen.CombatSummary)
+	}
+	if strings.Contains(strings.ToLower(chosen.CombatSummary.Moments[0].Situation), "frame") ||
+		strings.Contains(strings.ToLower(chosen.CombatSummary.Moments[0].FrequencyLabel), "frame") {
+		t.Fatalf("situação/frequência não deve expor 'frame': %+v", chosen.CombatSummary.Moments[0])
+	}
+	if chosen.CombatSummary.Moments[0].Occurrences != 1 || !strings.Contains(chosen.CombatSummary.Moments[0].RoundsSummary, "R13") {
+		t.Fatalf("momento de combate inesperado: %+v", chosen.CombatSummary.Moments[0])
+	}
+	if len(chosen.MapComparisons) != 1 || chosen.MapComparisons[0].MapName != "de_cache" {
+		t.Fatalf("comparativo por mapa inesperado: %+v", chosen.MapComparisons)
+	}
+	matchedTrade := false
+	for _, v := range chosen.TrainingVideos {
+		if v.RuleID == "RULE-TRD-001" && v.Matched {
+			matchedTrade = true
+			break
+		}
+	}
+	if !matchedTrade {
+		t.Fatalf("esperava vídeo de RULE-TRD-001 marcado como Matched")
+	}
 
-	detail, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0")
+	// Filtro CT e TR refletem K/D/A e rounds específicos do lado
+	ctView, err := GetCoachOverview(dbPath, "76561198000000001", "", "ct")
+	if err != nil {
+		t.Fatalf("erro no filtro CT: %v", err)
+	}
+	if ctView.SelectedSide != "ct" || ctView.HudSummary == nil || ctView.HudSummary.KDALabel != "10/8/3" {
+		t.Fatalf("esperava K/D/A CT '10/8/3', obtido: %+v", ctView.HudSummary)
+	}
+	trView, err := GetCoachOverview(dbPath, "76561198000000001", "", "tr")
+	if err != nil {
+		t.Fatalf("erro no filtro TR: %v", err)
+	}
+	if trView.SelectedSide != "tr" || trView.HudSummary == nil || trView.HudSummary.KDALabel != "9/9/2" {
+		t.Fatalf("esperava K/D/A TR '9/9/2', obtido: %+v", trView.HudSummary)
+	}
+
+	detail, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0", "all")
 	if err != nil {
 		t.Fatalf("erro no detalhe: %v", err)
 	}
-	if len(detail.FocusItems) != 1 || detail.FocusItems[0].EvidenceMoments[0] != "Round 13 · frame 90209 · Mid" {
-		t.Fatalf("evidência formatada inesperada: %+v", detail.FocusItems)
+	if len(detail.FocusItems) != 1 || strings.Contains(strings.ToLower(detail.FocusItems[0].EvidenceMoments[0]), "frame") {
+		t.Fatalf("evidência principal não deve expor 'frame': %+v", detail.FocusItems)
+	}
+	if len(detail.TechnicalAudit.RawMoments) != 1 || detail.TechnicalAudit.RawMoments[0] != "Round 13 · frame 90209 · Mid" {
+		t.Fatalf("auditoria técnica deve preservar referência bruta: %+v", detail.TechnicalAudit.RawMoments)
+	}
+	detailCT, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0", "ct")
+	if err != nil {
+		t.Fatalf("erro no detalhe CT: %v", err)
+	}
+	if detailCT.SelectedSide != "ct" || !strings.Contains(detailCT.ScoreContext, "Lado CT") || !strings.Contains(detailCT.KDALabel, "10 abates") {
+		t.Fatalf("detalhe CT inesperado: %+v", detailCT)
 	}
 }
 

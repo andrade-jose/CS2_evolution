@@ -2,19 +2,30 @@ import type {
   CoachMatchDetail,
   CoachOverview,
   DatabaseStatus,
+  DemoFileEntry,
   DemoInspection,
+  SideFilter,
 } from "../types/coach";
 
 interface WailsAppBindings {
   GetDatabaseStatus: () => Promise<DatabaseStatus>;
   SetDatabasePath: (path: string) => Promise<DatabaseStatus>;
-  GetCoachOverview: (selectedSteamID: string, mapName: string) => Promise<CoachOverview>;
+  GetCoachOverview: (
+    selectedSteamID: string,
+    mapName: string,
+    sideFilter: SideFilter
+  ) => Promise<CoachOverview>;
   GetMatchDetail: (
     demoSHA256: string,
     focusSteamID: string,
-    rulesetVersion: string
+    rulesetVersion: string,
+    sideFilter: SideFilter
   ) => Promise<CoachMatchDetail>;
+  OpenExternalURL: (url: string) => Promise<void>;
   InspectDemoPath: (path: string) => Promise<DemoInspection>;
+  SelectDemoFile: () => Promise<string>;
+  SelectDemoDirectory: () => Promise<string>;
+  ScanDemosInDirectory: (dirPath: string) => Promise<DemoFileEntry[]>;
 }
 
 declare global {
@@ -39,10 +50,12 @@ const emptyOverview: CoachOverview = {
   selectedSteamId: "",
   selectedPlayerLabel: "",
   selectedMap: "",
+  selectedSide: "all",
   needsPlayerSelection: false,
   hasMatches: false,
   primaryKpis: [],
   trainingPlan: [],
+  trainingVideos: [],
   combatHighlights: [],
   combatBars: [],
   economyHighlights: [],
@@ -50,9 +63,9 @@ const emptyOverview: CoachOverview = {
   utilityBars: [],
   mapTeamNotes: [],
   mapSideBars: [],
+  mapComparisons: [],
   matches: [],
-  tickExplanation:
-    "O número após 'frame' (tick) indica o instante exato dentro do round no replay do CS2 (64 frames ≈ 1 segundo).",
+  tickExplanation: "",
   technicalAudit: { focusSteamId: "" },
 };
 
@@ -92,19 +105,68 @@ export async function fetchDatabaseStatus(): Promise<DatabaseStatus> {
 
 export async function fetchCoachOverview(
   selectedSteamId: string,
-  mapName: string
+  mapName: string,
+  sideFilter: SideFilter = "all"
 ): Promise<CoachOverview> {
   const app = getWailsApp();
-  if (app) return app.GetCoachOverview(selectedSteamId, mapName);
-  return emptyOverview;
+  if (app) return app.GetCoachOverview(selectedSteamId, mapName, sideFilter);
+  return { ...emptyOverview, selectedSide: sideFilter };
 }
 
 export async function fetchMatchDetail(
   demoSha256: string,
   focusSteamId: string,
-  rulesetVersion: string
+  rulesetVersion: string,
+  sideFilter: SideFilter = "all"
 ): Promise<CoachMatchDetail | null> {
   const app = getWailsApp();
-  if (app) return app.GetMatchDetail(demoSha256, focusSteamId, rulesetVersion);
+  if (app) {
+    return app.GetMatchDetail(demoSha256, focusSteamId, rulesetVersion, sideFilter);
+  }
   return null;
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://") && !trimmed.startsWith("http://")) {
+    return;
+  }
+  const app = getWailsApp();
+  if (app?.OpenExternalURL) {
+    await app.OpenExternalURL(trimmed);
+    return;
+  }
+  window.open(trimmed, "_blank", "noopener,noreferrer");
+}
+
+export async function selectDemoFile(): Promise<string> {
+  const app = getWailsApp();
+  if (!app?.SelectDemoFile) {
+    throw new Error("Seletor nativo disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.SelectDemoFile();
+}
+
+export async function selectDemoDirectory(): Promise<string> {
+  const app = getWailsApp();
+  if (!app?.SelectDemoDirectory) {
+    throw new Error("Seletor de pasta disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.SelectDemoDirectory();
+}
+
+export async function scanDemosInDirectory(dirPath: string): Promise<DemoFileEntry[]> {
+  const app = getWailsApp();
+  if (!app?.ScanDemosInDirectory) {
+    throw new Error("Varredura local de demos disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.ScanDemosInDirectory(dirPath);
+}
+
+export async function inspectDemoPath(path: string): Promise<DemoInspection> {
+  const app = getWailsApp();
+  if (!app?.InspectDemoPath) {
+    throw new Error("Inspeção de arquivo .dem disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.InspectDemoPath(path);
 }
