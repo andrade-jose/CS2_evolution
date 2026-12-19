@@ -1,69 +1,58 @@
-# CS2 Evolution
+# CS2 Evolution Coach
 
-Sistema *local-first* de análise de partidas (`.dem`) e evolução individual para jogadores de Counter-Strike 2.
+Aplicativo desktop Windows (`.exe`) oficial da **v2**, construído com **Go + Wails + React/TypeScript/Vite/Tailwind CSS**, 100% offline e focado em análise acionável de treinador pessoal de Counter-Strike 2.
 
-Para detalhes do escopo, arquitetura e contrato JSON (`1.0.0`), consulte:
-- [docs/01-visao-e-escopo.md](docs/01-visao-e-escopo.md)
-- [docs/02-arquitetura-e-contrato.md](docs/02-arquitetura-e-contrato.md)
+> **Versão anterior (v1 em Python):** o código da v1 (CLI, parser `demoparser2`, persistência SQLite, web stdlib e coach NiceGUI) está congelado e preservado no histórico do Git sob a tag [`v1.0.0-python`](https://github.com/andrade-jose/CS2_evolution/tree/v1.0.0-python). Para consultá-la:
+> ```powershell
+> git checkout v1.0.0-python
+> ```
 
-## Estrutura do Repositório
+## Arquitetura (raiz do repositório)
+- **Backend Go:**
+  - `main.go` e `app.go`: inicialização Wails e bindings expostos ao frontend.
+  - `internal/store/sqlite.go`: leitura SQLite (`modernc.org/sqlite`, puro Go) compatível com `.cs2_agent/history.db`.
+  - `internal/parser/demo.go`: módulo de inspeção e ingestão de demos `.dem` (pronto para acoplar `demoinfocs-golang/v4`).
+- **Frontend (`frontend/`):**
+  - React + TypeScript + Vite + Tailwind CSS com HUD tático 100% offline (SVGs autorais, zero CDN, zero assets externos).
+  - Tipagem espelhada em `frontend/src/types/coach.ts`.
+- **Compatibilidade de contratos:** lê diretamente `MatchPayload` (`1.0.0`), `DiagnosticReport` (`1.0.0`) e `DiagnoseBundle` (`1.0.0`) já gravados em `history.db`.
 
-```text
-.
-├── docs/          # Visão, arquitetura/contrato JSON, regras, curadoria e decisões
-├── samples/       # Demos .dem locais para testes (ignoradas no Git)
-├── src/cs2_agent/ # Pacote Python (Camadas L0/L1, contrato Pydantic, CLI, reconciliação)
-├── tests/         # Suíte de testes automatizados (pytest)
-├── pyproject.toml
-└── README.md
-```
+## Resolução do banco SQLite (`history.db`)
+Ao iniciar com caminho padrão vazio, o app tenta na ordem:
+1. Variável de ambiente `CS2_AGENT_DB` (se definida).
+2. `.cs2_agent/history.db` (raiz do projeto — padrão principal).
+3. `../.cs2_agent/history.db` (fallback quando executado de subdiretório).
 
-## Ambiente Python
+Se nenhum existir, a interface exibe os caminhos tentados com botão para tentar novamente e instrução para ingestão.
 
-Requer Python `>= 3.11`.
+## Pré-requisitos (Windows)
+1. **Go 1.22+:** https://go.dev/dl/
+2. **Node.js 20+ / npm**
+3. **Microsoft Edge WebView2 Runtime** (já presente no Windows 11)
+4. **Wails CLI v2:**
+   ```powershell
+   go install github.com/wailsapp/wails/v2/cmd/wails@latest
+   ```
 
-**Windows (PowerShell):**
-
+## Testes e Desenvolvimento
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+# Frontend (funciona apenas com Node.js)
+npm --prefix frontend install
+npm --prefix frontend run build
+
+# Backend Go (requer Go instalado)
+go mod tidy
+go test ./...
+
+# Desenvolvimento desktop com hot reload (requer Go + Wails)
+wails dev
 ```
 
-**Linux / macOS:**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-```
-
-## Uso da CLI (`cs2-agent`)
-
+## Build do executável Windows (`.exe`)
 ```powershell
-# Processar uma demo .dem, validar o contrato 1.0.0 e imprimir K/D/A + placar por round
-cs2-agent parse samples/partida.dem --focus-steamid 76561198000000001 -o out.json --reconcile
-
-# Reconciliar um JSON já extraído (ou diretamente uma .dem)
-cs2-agent reconcile out.json
-
-# Validar estritamente um JSON contra o contrato
-cs2-agent validate out.json
-
-# Exportar o JSON Schema estrito
-cs2-agent schema -o schema.json
+wails build -platform windows/amd64
 ```
+O executável será gerado em `build/bin/CS2Evolution.exe`.
 
-*(Também é possível executar via `python -m cs2_agent ...`.)*
-
-## Executando os Testes
-
-Com o ambiente virtual ativado:
-
-```bash
-pytest -v
-```
-
-## Demos de Teste (`samples/`)
-
-Coloque arquivos `.dem` locais dentro de `samples/` para testes e reconciliação manual contra o placar do CS2. Todo o conteúdo de `samples/` (exceto `.gitkeep`) e arquivos `*.dem` são ignorados pelo `.gitignore`.
+## Documentação complementar
+Veja os documentos de arquitetura e decisões em [`docs/`](docs/).

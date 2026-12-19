@@ -313,3 +313,24 @@ Alternativa moderna em Python puro ao protótipo `web.py` (mantido intacto como 
 - **Camada pura (`src/cs2_agent/coach_view.py`):** gera `CoachWorkspaceState` (testável via `pytest` sem servidor), impondo seleção obrigatória de identidade (**"Quem sou eu"**) quando há `> 1` jogador no banco para impedir mistura silenciosa nos KPIs principais (auto-seleciona quando há apenas `1` jogador).
 - **Navegação de treinador (6 seções na sidebar):** **Início do Coach**, **Plano de Treino**, **Combate & Mira**, **Economia & Granadas** (unificando Kit CT, compras e utilitárias), **Partidas** e **Leitura de Mapa / Rotação** (separando eventos coletivos de zonas individuais de morte).
 - **Linguagem humana e auditoria isolada:** prioriza impacto individual (trocas, aberturas, dano por round, economia) e rebaixa Win Rate a contexto de equipe; remove jargão cru (`Achados`, `Diagnóstico L5`, `Sinais da demo`, `Ruleset`) das telas principais e isola detalhes técnicos/IC95%/SHA/ruleset em toggle discreto **"Dados brutos / auditoria"**.
+
+---
+
+## v2 (`v2/`): App Desktop Go + Wails + React/TypeScript/Vite (`DEC-030`)
+A **v2** vive isolada em `v2/`, sem alterar o código congelado da `v1.0.0-python` em `src/cs2_agent/`.
+
+```text
+React/TS/Vite (v2/frontend/)
+        │  Wails v2 bindings (window.go.main.App)
+        ▼
+   Go App (v2/app.go)
+   ├── internal/store/sqlite.go   ──► SQLite local (history.db, tabela `matches` da DEC-027)
+   └── internal/parser/demo.go    ──► Contrato MatchPayload (1.0.0) & prontidão p/ demoinfocs-golang
+```
+
+### Fronteira de responsabilidades e compatibilidade
+- **SQLite compartilhado (`history.db`):** o backend Go lê diretamente a mesma tabela `matches` criada pela v1 (`demo_sha256`, `focus_steamid`, `ruleset_version`, `player_name`, `map`, `source`, rounds, K/D/A, `triggered_rules_json`, `has_auxiliary_signals`, `payload_kind`, `payload_json`), aceitando tanto `DiagnosticReport` (`1.0.0`) quanto `DiagnoseBundle` (`1.0.0`).
+- **Ingestão/Parser em Go (`v2/internal/parser`):** estrutura tipada espelhando `MatchPayload` (`1.0.0`) e utilitários de geração de evidência curta (*1 causa, impacto no round e 1 ação prática*), pronta para acoplar `demoinfocs-golang/v4`.
+- **Bindings Wails (`v2/app.go`):** `GetDatabaseStatus`, `SetDatabasePath`, `GetPlayers`, `GetCoachOverview`, `GetMatchDetail` e `InspectDemoPath`.
+- **Tipagem espelhada (`v2/frontend/src/types/coach.ts`):** contratos TypeScript estritos equivalentes aos structs Go.
+- **UX de coach sem ruído:** portão obrigatório **"Quem sou eu"** com `2+` jogadores, `tick` exibido como `Round X · frame Y`, Kit CT unificado dentro de **Economia & Granadas**, e `IC95%`, auditoria L5 e JSON bruto escondidos em drawers/accordions.

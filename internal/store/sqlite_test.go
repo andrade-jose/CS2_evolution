@@ -1,0 +1,206 @@
+package store
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func createTestDB(t *testing.T) string {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "history.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("erro abrindo sqlite: %v", err)
+	}
+	defer db.Close()
+
+	_, err = db.Exec(`
+		CREATE TABLE matches (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			demo_sha256 TEXT NOT NULL,
+			focus_steamid TEXT NOT NULL,
+			ruleset_version TEXT NOT NULL,
+			player_name TEXT,
+			map TEXT NOT NULL,
+			source TEXT NOT NULL,
+			rounds_total INTEGER NOT NULL,
+			rounds_valid INTEGER NOT NULL,
+			rounds_won INTEGER NOT NULL,
+			rounds_lost INTEGER NOT NULL,
+			kills INTEGER NOT NULL,
+			deaths INTEGER NOT NULL,
+			assists INTEGER NOT NULL,
+			triggered_rules_json TEXT NOT NULL,
+			has_auxiliary_signals INTEGER NOT NULL,
+			payload_kind TEXT NOT NULL,
+			payload_json TEXT NOT NULL,
+			ingested_at TEXT NOT NULL
+		);
+	`)
+	if err != nil {
+		t.Fatalf("erro criando schema: %v", err)
+	}
+	payload := `{"meta":{"demo_sha256":"` + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" + `","map":"de_cache","source":"valve","focus_steamid":"76561198000000001","ruleset_version":"0.1.0"},"aggregations":{"rounds_total":24,"rounds_valid":24,"by_side":{"CT":{"rounds_played":12,"rounds_won":6,"kills":10,"deaths":8,"assists":3,"opening_kills":2,"opening_deaths":1},"T":{"rounds_played":12,"rounds_won":6,"kills":9,"deaths":9,"assists":2,"opening_kills":1,"opening_deaths":2}}},"priorities":[{"rank":1,"rule_id":"RULE-TRD-001","title":"Mortes sem troca","severity":"medium","recommended_focus":"Espere o aliado para entrar junto.","evidence_sample":[{"round":13,"tick":90209,"context":"Mid"}]}]}`
+	_, err = db.Exec(
+		`INSERT INTO matches (demo_sha256, focus_steamid, ruleset_version, player_name, map, source, rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists, triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json, ingested_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0", "mono_kawai", "de_cache", "valve", 24, 24, 12, 12, 19, 17, 5, `["RULE-TRD-001"]`, 0, "diagnostic_report", payload, "2026-12-19T00:00:00Z",
+	)
+	if err != nil {
+		t.Fatalf("erro inserindo match 1: %v", err)
+	}
+	_, err = db.Exec(
+		`INSERT INTO matches (demo_sha256, focus_steamid, ruleset_version, player_name, map, source, rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists, triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json, ingested_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "76561198000000002", "0.1.0", "LastPanda", "de_nuke", "valve", 24, 24, 14, 10, 21, 15, 4, `[]`, 0, "diagnostic_report", payload, "2026-12-19T00:00:00Z",
+	)
+	if err != nil {
+		t.Fatalf("erro inserindo match 2: %v", err)
+	}
+	return dbPath
+}
+
+func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
+	dbPath := createTestDB(t)
+
+	// Sem jogador selecionado com 2 perfis -> bloqueia mistura silenciosa
+	overview, err := GetCoachOverview(dbPath, "", "")
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if !overview.NeedsPlayerSelection || len(overview.PrimaryKpis) != 0 {
+		t.Fatalf("esperava seleção obrigatória de jogador, obtido: %+v", overview)
+	}
+
+	// Selecionando jogador 1 -> carrega KPIs e plano sem misturar com jogador 2
+	chosen, err := GetCoachOverview(dbPath, "76561198000000001", "")
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if chosen.NeedsPlayerSelection || len(chosen.Matches) != 1 {
+		t.Fatalf("esperava 1 partida filtrada, obtido: %+v", chosen)
+	}
+	if chosen.HudSummary == nil {
+		t.Fatalf("esperava HudSummary preenchido, obtido nil")
+	}
+	if chosen.HudSummary.KDALabel != "19/17/5" {
+		t.Fatalf("esperava KDALabel '19/17/5', obtido '%s'", chosen.HudSummary.KDALabel)
+	}
+	if chosen.HudSummary.DominantSide != "Equilibrado" {
+		t.Fatalf("esperava DominantSide 'Equilibrado', obtido '%s'", chosen.HudSummary.DominantSide)
+	}
+
+	detail, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0")
+	if err != nil {
+		t.Fatalf("erro no detalhe: %v", err)
+	}
+	if len(detail.FocusItems) != 1 || detail.FocusItems[0].EvidenceMoments[0] != "Round 13 · frame 90209 · Mid" {
+		t.Fatalf("evidência formatada inesperada: %+v", detail.FocusItems)
+	}
+}
+
+func writeEmptyFile(t *testing.T, path string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("erro criando diretório %s: %v", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte{}, 0o600); err != nil {
+		t.Fatalf("erro criando arquivo %s: %v", path, err)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatalf("erro resolvendo abs de %s: %v", path, err)
+	}
+	return abs
+}
+
+func chdirTemp(t *testing.T, dir string) {
+	t.Helper()
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("erro obtendo cwd: %v", err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("erro mudando cwd para %s: %v", dir, err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chdir(orig)
+	})
+}
+
+func TestResolveDBPathPrecedenceAndErrors(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "v2")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatalf("erro criando subdiretório: %v", err)
+	}
+
+	parentDB := writeEmptyFile(t, filepath.Join(root, ".cs2_agent", "history.db"))
+	localDB := writeEmptyFile(t, filepath.Join(sub, ".cs2_agent", "history.db"))
+	envDB := writeEmptyFile(t, filepath.Join(root, "custom", "env.db"))
+
+	chdirTemp(t, sub)
+
+	// 1. CS2_AGENT_DB tem precedência sobre .cs2_agent/history.db e ../.cs2_agent/history.db
+	t.Setenv(EnvDBPath, envDB)
+	resolved, tried, err := ResolveDBPath("")
+	if err != nil {
+		t.Fatalf("erro inesperado com CS2_AGENT_DB: %v", err)
+	}
+	if resolved != envDB {
+		t.Fatalf("esperava %s, obtido %s (tentados: %v)", envDB, resolved, tried)
+	}
+
+	// 2. .cs2_agent/history.db tem precedência sobre ../.cs2_agent/history.db quando CS2_AGENT_DB está vazia
+	t.Setenv(EnvDBPath, "")
+	resolved, tried, err = ResolveDBPath("")
+	if err != nil {
+		t.Fatalf("erro inesperado com DB local: %v", err)
+	}
+	if resolved != localDB {
+		t.Fatalf("esperava %s, obtido %s (tentados: %v)", localDB, resolved, tried)
+	}
+
+	// 3. Fallback para ../.cs2_agent/history.db quando roda dentro de subdiretório (ex.: wails dev em v2/)
+	if err := os.Remove(localDB); err != nil {
+		t.Fatalf("erro removendo localDB: %v", err)
+	}
+	resolved, tried, err = ResolveDBPath("")
+	if err != nil {
+		t.Fatalf("erro inesperado com DB no diretório pai: %v", err)
+	}
+	if resolved != parentDB {
+		t.Fatalf("esperava %s, obtido %s (tentados: %v)", parentDB, resolved, tried)
+	}
+
+	// 4. Nenhum arquivo existe -> erro claro listando todos os caminhos tentados
+	if err := os.Remove(parentDB); err != nil {
+		t.Fatalf("erro removendo parentDB: %v", err)
+	}
+	missingEnv := filepath.Join(root, "inexistente", "env.db")
+	t.Setenv(EnvDBPath, missingEnv)
+
+	_, tried, err = ResolveDBPath("")
+	if err == nil {
+		t.Fatal("esperava erro quando nenhum banco existe")
+	}
+	if len(tried) != 3 {
+		t.Fatalf("esperava 3 caminhos tentados, obtido %d: %v", len(tried), tried)
+	}
+	for _, p := range []string{missingEnv, localDB, parentDB} {
+		if !strings.Contains(err.Error(), p) {
+			t.Fatalf("mensagem de erro não contém '%s': %s", p, err.Error())
+		}
+	}
+
+	status := GetDatabaseStatus("")
+	if status.Exists {
+		t.Fatalf("esperava Exists=false, obtido %+v", status)
+	}
+	if len(status.TriedPaths) != 3 {
+		t.Fatalf("esperava TriedPaths com 3 entradas, obtido %+v", status.TriedPaths)
+	}
+}

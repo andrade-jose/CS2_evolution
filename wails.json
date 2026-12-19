@@ -1,0 +1,19 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "CS2Evolution",
+  "outputfilename": "CS2Evolution",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "CS2 Evolution",
+    "email": ""
+  },
+  "info": {
+    "companyName": "CS2 Evolution",
+    "productName": "CS2 Evolution Coach",
+    "productVersion": "2.0.0-alpha.1",
+    "comments": "Treinador pessoal local-first de CS2 (Windows .exe)"
+  }
+}

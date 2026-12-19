@@ -329,3 +329,17 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
      - **Copy humana e sem jargão de sistema:** substituir frases de log e rótulos crus (`Achados`, `Diagnóstico L5`, `Sinais da demo`, `Ruleset`) por diagnósticos curtos de treinador + ação prática para o próximo jogo; explicar `tick` claramente (round em destaque + frame/tick do replay); unificar Kit CT em Economia; e isolar metadados/auditoria L5 atrás de toggle discreto *"Dados brutos / auditoria"*.
   4. **Preservação integral dos contratos:** `MatchPayload` (`1.0.0`), `DiagnosticReport` (`1.0.0`), `DiagnoseBundle` (`1.0.0`), `MultiMatchSummary` (`1.0.0`), `storage.py`, `summary.py` e comandos `db` permanecem rigorosamente intactos.
 - **Consequências:** Experiência moderna de treinador pessoal em Python puro, com menor atrito de manutenção na v1 e sem quebrar o funcionamento offline-first nem os contratos existentes.
+
+---
+
+## DEC-030: Arquitetura da v2 em Go + Wails + React/TypeScript/Vite (executável Windows `.exe`)
+- **Data:** 2026-12-19
+- **Status:** Aceita (scaffold inicial em `v2/`)
+- **Contexto:** A `v1.0.0-python` (`src/cs2_agent/`) entrega pipeline L0–L6 completo, persistência SQLite (`history.db`), API JSON local e interface NiceGUI, mas exige ambiente Python/venv instalado na máquina do usuário final. Para a **v2**, o objetivo é distribuir um executável Windows nativo (`.exe`) leve e autocontido, aproveitando o ecossistema maduro de Go para parsing de demos CS2 (`demoinfocs-golang`).
+- **Decisão:**
+  1. Isolar toda a **v2** na pasta `v2/`, mantendo `src/cs2_agent/` congelado na `v1.0.0-python` (nenhuma regra ou contrato `1.0.0` é quebrado).
+  2. **Backend desktop em Go + Wails v2:** bindings nativos via `App`, leitura direta do SQLite `history.db` (tabela `matches` da `DEC-027`) usando driver puro em Go (`modernc.org/sqlite`, sem CGO) e módulo dedicado de ingestão/parser de demos CS2 (`v2/internal/parser`) orientado ao contrato `MatchPayload` (`1.0.0`).
+  3. **Frontend em React + TypeScript + Vite + Tailwind CSS (`v2/frontend/`):** tipagem estrita espelhando os structs Go (`src/types/coach.ts`), sidebar colapsável, seletor obrigatório **"Quem sou eu"** (quando houver `2+` perfis), filtro de mapa e estados vazios acionáveis.
+  4. **UX de coach sem ruído:** manter cada recomendação em formato curto (**1 causa**, **impacto no round** e **1 ação prática**), traduzir `tick` como `Round X · frame Y`, unificar Kit CT em Economia e esconder `IC95%`, auditoria L5 e JSON bruto atrás de drawers/accordions discretos.
+  5. **Compatibilidade de contratos:** a v2 lê diretamente `MatchPayload` (`1.0.0`), `DiagnosticReport` (`1.0.0`) e `DiagnoseBundle` (`1.0.0`) já armazenados em `history.db`.
+- **Consequências:** Permite evoluir um app desktop Windows (`.exe`) rápido e profissional em paralelo, mantendo a `v1.0.0-python` funcional e estável como referência.

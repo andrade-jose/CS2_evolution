@@ -4,7 +4,7 @@ __pycache__/
 *$py.class
 *.egg-info/
 .eggs/
-build/
+build/bin/
 dist/
 .venv/
 venv/
@@ -31,3 +31,8 @@ samples/*
 *.sqlite*
 .env.*
 tmp_*/
+
+# Wails + Frontend (v2 na raiz)
+frontend/node_modules/
+frontend/dist/
+frontend/package.json.md5
