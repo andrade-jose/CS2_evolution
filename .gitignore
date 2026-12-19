@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+.env
+
+# IDEs e Sistema Operacional
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Demos de CS2 e amostras locais
+samples/*
+!samples/.gitkeep
+*.dem
+
+# Historico local SQLite
+.cs2_agent/
+*.db
+*.sqlite*
+.env.*
+tmp_*/
