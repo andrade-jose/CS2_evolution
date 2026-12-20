@@ -334,7 +334,7 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
 
 ## DEC-030: Arquitetura da v2 em Go + Wails + React/TypeScript/Vite (executável Windows `.exe`)
 - **Data:** 2026-12-19
-- **Status:** Aceita (scaffold inicial em `v2/`)
+- **Status:** Aceita (superada pela promoção para a raiz na `DEC-031`)
 - **Contexto:** A `v1.0.0-python` (`src/cs2_agent/`) entrega pipeline L0–L6 completo, persistência SQLite (`history.db`), API JSON local e interface NiceGUI, mas exige ambiente Python/venv instalado na máquina do usuário final. Para a **v2**, o objetivo é distribuir um executável Windows nativo (`.exe`) leve e autocontido, aproveitando o ecossistema maduro de Go para parsing de demos CS2 (`demoinfocs-golang`).
 - **Decisão:**
   1. Isolar toda a **v2** na pasta `v2/`, mantendo `src/cs2_agent/` congelado na `v1.0.0-python` (nenhuma regra ou contrato `1.0.0` é quebrado).
@@ -343,3 +343,56 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
   4. **UX de coach sem ruído:** manter cada recomendação em formato curto (**1 causa**, **impacto no round** e **1 ação prática**), traduzir `tick` como `Round X · frame Y`, unificar Kit CT em Economia e esconder `IC95%`, auditoria L5 e JSON bruto atrás de drawers/accordions discretos.
   5. **Compatibilidade de contratos:** a v2 lê diretamente `MatchPayload` (`1.0.0`), `DiagnosticReport` (`1.0.0`) e `DiagnoseBundle` (`1.0.0`) já armazenados em `history.db`.
 - **Consequências:** Permite evoluir um app desktop Windows (`.exe`) rápido e profissional em paralelo, mantendo a `v1.0.0-python` funcional e estável como referência.
+
+---
+
+## DEC-031: Promoção da v2 para a raiz do repositório e HUD tático em carvão/grafite quente
+- **Data:** 2026-12-19
+- **Status:** Aceita (implementada na raiz do repositório)
+- **Contexto:** Com a `v1.0.0-python` congelada e preservada no histórico do Git (commit `52e668f`, tag `v1.0.0-python`), manter a v2 em subpasta (`v2/`) duplicava caminhos de build, Wails e documentação. Além disso, a interface inicial ainda tinha visual azulado predominante e expunha referências de `frame` nas visões principais.
+- **Decisão:**
+  1. Remover `src/`, `tests/` e `pyproject.toml` da árvore ativa e promover todo o conteúdo de `v2/` para a raiz (`main.go`, `app.go`, `go.mod`, `go.sum`, `wails.json`, `internal/`, `frontend/`, `build/`), atualizando `.gitignore` e `README.md`.
+  2. **Paleta tática CS2 (100% offline/SVG):** adotar base carvão/grafite quente (`#121110`) com vinheta escura, névoa sutil e bordas em bronze/chumbo (`#c8a97e`), restringindo o azul-aço (`#5ea8e6`) exclusivamente a indicadores de **CT** e o âmbar/ouro (`#e5a93c`) a indicadores de **TR** e alertas de atenção.
+  3. **Filtro de lado (`Geral | CT | TR`):** suportado no cabeçalho, no estado do frontend e nos métodos Go (`GetCoachOverview` / `GetMatchDetail`).
+  4. **Situação + frequência no lugar de `frame` exposto:** em **Combate & Mira** e **Partidas**, agrupar ocorrências por `(regra, contexto)` exibindo frequência por round (ex.: `2x na partida · 0.08/round`) e lista de rounds (`R13, R18`). As referências brutas `Round X · frame Y` ficam recolhidas em `TechnicalAuditDrawer.rawMoments`.
+  5. **Leitura de Mapa comparativa e Plano de Treino:** adicionar diagrama esquemático offline (`MapSchematic.tsx`) e cards comparativos entre múltiplas partidas por mapa, mantendo **Economia & Granadas** unificada e os links curados do YouTube abrindo externamente via `BrowserOpenURL`.
+- **Consequências:** A raiz do repositório representa exclusivamente o aplicativo desktop oficial em Go + Wails + React, enquanto a v1 em Python continua acessível via `git checkout v1.0.0-python`.
+
+---
+
+## DEC-032: Ingestão nativa em Go com `demoinfocs-golang/v5` (`v5.3.0`), descompactação automática e tratamento limpo de falhas
+- **Data:** 2026-12-20
+- **Status:** Aceita (implementada em `internal/parser/` e `internal/store/ingest.go`)
+- **Contexto:** A primeira tentativa de parser nativo com `demoinfocs-golang/v4` falhava com `insufficient buffer` em `sendtables2` nas demos mais recentes do CS2. Além disso, arquivos baixados da Valve e da FACEIT chegam compactados (`.dem.bz2`, `.dem.gz`, `.zip`), e panics internos do decoder não podem vazar stacktrace para a interface nem abortar a importação em lote.
+- **Decisão:**
+  1. Migrar o parser nativo para **`github.com/markus-wa/demoinfocs-golang/v5` (`v5.3.0`)** e remover completamente a dependência `v4` via `go mod tidy`.
+  2. **Adaptação de API da `v5`:** substituir as chamadas removidas `Parser.ParseHeader()` e `Parser.Header()` por `RegisterNetMessageHandler` escutando `*msg.CDemoFileHeader` e `*msg.CSVCMsg_ServerInfo` (`m.GetMapName()`). Demais eventos (`RoundFreezetimeEnd`, `PlayerHurt`, `Kill`, `BombPlanted`, `RoundEnd`, `HitGroup`) e métodos de `common.Player` permanecem inalterados.
+  3. **Descompactação automática (`internal/parser/extract.go`):** aceitar `.dem`, `.bz2` (`.dem.bz2` da Valve), `.gz` (`.dem.gz` da FACEIT) e `.zip` (com proteção contra *zip-slip* via `filepath.Base`), extraindo para pasta temporária com limpeza automática antes do parsing.
+  4. **Sanitização de erros e isolamento em lote:** capturar panics em `ParseDemoFile` (`defer recover()`) registrando o stacktrace (`debug.Stack()`) apenas via `log.Printf` no backend e retornando mensagem curta legível para a UI via `sanitizeParseError`. Em `ImportDemoDirectory` (`IngestDemoDirectory`), isolar cada arquivo via `safeIngestDemoFile` para que falhas individuais sejam registradas em `IngestResult.Error` / `BatchIngestResult.Errors` sem interromper o restante da pasta.
+- **Consequências:** Parsing nativo compatível com demos atuais do CS2, importação direta de arquivos compactados sem passos manuais externos e falhas isoladas sem stacktrace exposto ao usuário.
+
+---
+
+## DEC-033: Armazenamento nativo em `%APPDATA%\CS2Evolution\` (sem compatibilidade retroativa com Python / `.cs2_agent`)
+- **Data:** 2026-12-20
+- **Status:** Aceita (implementada em `internal/store/sqlite.go`, `internal/store/ingest.go`, `app.go` e `frontend/`)
+- **Contexto:** Com o parser nativo em Go ativo, manter fallback para `.cs2_agent/history.db`, variável `CS2_AGENT_DB` e instruções de `cs2-agent db ingest` gerava acoplamento desnecessário com o legado Python e confusão sobre qual banco o app estava usando.
+- **Decisão:**
+  1. Remover a pasta local `.cs2_agent/` e eliminar qualquer referência a `.cs2_agent/history.db`, `CS2_AGENT_DB` e `cs2-agent db ingest` do código e da interface.
+  2. Usar exclusivamente a pasta oficial do sistema operacional via `os.UserConfigDir()` (**`%APPDATA%\CS2Evolution\`** no Windows), criada automaticamente na inicialização por `EnsureDataLayout` / `OpenAndInitDB`.
+  3. Salvar o resultado estruturado completo de cada demo como JSON em **`parsed/<sha256>.json`** e manter o índice SQLite em **`history.db`** na mesma pasta, com deduplicação por `demo_sha256`.
+  4. Expor o binding `OpenDataDir` (abrindo a pasta oficial via `explorer` no Windows) e o fluxo nativo de UI (**Importar para o histórico**, **Importar pasta** e accordion **Onde encontrar suas demos?**).
+- **Consequências:** Instalação limpa e autocontida, sem dependência do ambiente Python ou de caminhos relativos ao diretório de execução.
+
+---
+
+## DEC-034: Correção de crash em `Partidas → Detalhes`, persistência de jogador em `app_settings` e `ScopeBadge`
+- **Data:** 2026-12-20
+- **Status:** Aceita (implementada em `internal/store/sqlite.go`, `app.go` e `frontend/src/`)
+- **Contexto:** Ao abrir **Partidas → Detalhes** em partidas importadas nativamente sem bloco de recomendações ou notas auxiliares, a tela ficava escura (desmontando o `#root`). Além disso, o usuário precisava reselecionar sua identidade (`focus_steamid`) ao reabrir o app e não havia indicador explícito do recorte ativo nas visões principais.
+- **Decisão:**
+  1. **Correção do crash de renderização (`null` → `[]`):** a causa raiz era a declaração de slices `nil` (`var ... []T`) em `GetMatchDetail` (`recs`, `combatNotes`, `economyNotes`, `mapNotes`, `sideBars`), serializadas pelo Go como JSON `null`, o que causava `TypeError` em `.length` / spread `[...]` no React. Todas as slices de `GetMatchDetail` e `GetCoachOverview` passaram a ser inicializadas como `[]T{}`.
+  2. **Resiliência no frontend:** adicionado `ErrorBoundary` (`frontend/src/components/ErrorBoundary.tsx`) envolvendo a view principal e o detalhe de partida (exibindo erro e botão **Voltar para Partidas** em vez de desmontar o `#root`), além de proteções defensivas (`Array.isArray`, fallback de `tone`, `Number.isFinite`) em `App.tsx`, `CoachCards.tsx` e `MapSchematic.tsx`.
+  3. **Persistência do jogador selecionado:** criada a tabela `app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)` em `OpenAndInitDB`, com helpers `GetPreferredPlayer` / `SetPreferredPlayer` no Go e bindings correspondentes em `app.go`. O frontend restaura automaticamente o `focus_steamid` salvo ao abrir (limpando caso não exista mais nas partidas) e atualiza a preferência a cada troca.
+  4. **Clareza de escopo (`ScopeBadge`):** adicionado selo explícito no topo de **Visão Geral**, **Combate & Mira** e **Economia & Granadas** exibindo `Escopo: X partida(s) · Lado: Geral|CT|TR · Mapa: Todos|<mapa>`.
+- **Consequências:** Navegação estável no detalhe de partidas, continuidade da identidade do jogador entre sessões e leitura inequívoca do recorte estatístico ativo.

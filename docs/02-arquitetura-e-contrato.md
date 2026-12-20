@@ -316,21 +316,43 @@ Alternativa moderna em Python puro ao protótipo `web.py` (mantido intacto como 
 
 ---
 
-## v2 (`v2/`): App Desktop Go + Wails + React/TypeScript/Vite (`DEC-030`)
-A **v2** vive isolada em `v2/`, sem alterar o código congelado da `v1.0.0-python` em `src/cs2_agent/`.
+## v2 (raiz do repositório): App Desktop Nativo Go + Wails + React/TypeScript/Vite (`DEC-030` a `DEC-034`)
+A **v2** foi promovida para a raiz do repositório (`DEC-031`), operando de forma 100% nativa e offline-first, sem dependência de Python ou `.cs2_agent/history.db` (`DEC-033`). A versão anterior em Python permanece congelada no histórico do Git sob a tag `v1.0.0-python` (`52e668f`).
 
 ```text
-React/TS/Vite (v2/frontend/)
+React/TS/Vite (frontend/)
         │  Wails v2 bindings (window.go.main.App)
         ▼
-   Go App (v2/app.go)
-   ├── internal/store/sqlite.go   ──► SQLite local (history.db, tabela `matches` da DEC-027)
-   └── internal/parser/demo.go    ──► Contrato MatchPayload (1.0.0) & prontidão p/ demoinfocs-golang
+   Go App (app.go / main.go)
+   ├── internal/parser/
+   │   ├── extract.go   ──► Descompactação (.dem, .bz2, .gz, .zip) em dir temporário
+   │   ├── native.go    ──► demoinfocs-golang/v5 (v5.3.0) + net-message handlers de header
+   │   └── demo.go      ──► Inspeção SHA-256 & varredura determinística de pastas
+   └── internal/store/
+       ├── ingest.go    ──► Grava parsed/<sha256>.json + indexação com isolamento em lote
+       └── sqlite.go    ──► SQLite (%APPDATA%\CS2Evolution\history.db: matches + app_settings)
 ```
 
-### Fronteira de responsabilidades e compatibilidade
-- **SQLite compartilhado (`history.db`):** o backend Go lê diretamente a mesma tabela `matches` criada pela v1 (`demo_sha256`, `focus_steamid`, `ruleset_version`, `player_name`, `map`, `source`, rounds, K/D/A, `triggered_rules_json`, `has_auxiliary_signals`, `payload_kind`, `payload_json`), aceitando tanto `DiagnosticReport` (`1.0.0`) quanto `DiagnoseBundle` (`1.0.0`).
-- **Ingestão/Parser em Go (`v2/internal/parser`):** estrutura tipada espelhando `MatchPayload` (`1.0.0`) e utilitários de geração de evidência curta (*1 causa, impacto no round e 1 ação prática*), pronta para acoplar `demoinfocs-golang/v4`.
-- **Bindings Wails (`v2/app.go`):** `GetDatabaseStatus`, `SetDatabasePath`, `GetPlayers`, `GetCoachOverview`, `GetMatchDetail` e `InspectDemoPath`.
-- **Tipagem espelhada (`v2/frontend/src/types/coach.ts`):** contratos TypeScript estritos equivalentes aos structs Go.
-- **UX de coach sem ruído:** portão obrigatório **"Quem sou eu"** com `2+` jogadores, `tick` exibido como `Round X · frame Y`, Kit CT unificado dentro de **Economia & Granadas**, e `IC95%`, auditoria L5 e JSON bruto escondidos em drawers/accordions.
+### Pipeline do parser nativo (`demoinfocs-golang/v5` `v5.3.0`)
+- **Descompactação automática (`internal/parser/extract.go`):** suporta `.dem`, `.bz2` (`.dem.bz2` da Valve), `.gz` (`.dem.gz` da FACEIT) e `.zip` (com proteção contra *zip-slip* via `filepath.Base`), extraindo para pasta temporária removida via `defer cleanup()`.
+- **Leitura de mapa na `v5` (`internal/parser/native.go`):** como `Parser.ParseHeader()` e `Parser.Header()` foram removidos na `demoinfocs-golang/v5`, o nome do mapa é capturado via `RegisterNetMessageHandler` para `*msg.CDemoFileHeader` e `*msg.CSVCMsg_ServerInfo` (`m.GetMapName()`).
+- **Eventos extraídos (ignorando `IsWarmupPeriod()`):** `RoundFreezetimeEnd` (lado CT/TR, equipamento, gastos, Kit CT), `PlayerHurt` (dano causado/sofrido e `HitGroup`), `Kill` (K/D/A, headshot, aberturas `FK/FD`, utilitárias na morte, zonas e janela de troca de `4s`), `BombPlanted` (`A`/`B`) e `RoundEnd` (placar e vitórias por lado).
+- **Tratamento limpo de falhas e isolamento em lote:** `defer recover()` em `ParseDemoFile` grava o stacktrace (`debug.Stack()`) exclusivamente em `log.Printf` e devolve erro curto sanitizado (`sanitizeParseError`). Em `IngestDemoDirectory`, cada arquivo roda via `safeIngestDemoFile`, isolando falhas em `IngestResult.Error` e `BatchIngestResult.Errors` sem abortar o restante do lote.
+
+### Armazenamento oficial (`%APPDATA%\CS2Evolution\`)
+Obtido via `os.UserConfigDir()` (`EnsureDataLayout` / `OpenAndInitDB`), criado e migrado automaticamente na inicialização — **sem compatibilidade retroativa com `.cs2_agent/history.db` ou `CS2_AGENT_DB`**:
+- **`parsed/<sha256>.json`:** payload JSON estruturado completo (`schema_version: "2.0.0-native"`) gerado por demo importada.
+- **`history.db` (SQLite via `modernc.org/sqlite`, puro Go):**
+  - Tabela **`matches`:** índice deduplicado por `UNIQUE(demo_sha256, focus_steamid, ruleset_version)` contendo metadados, placar, rounds, K/D/A, `triggered_rules_json`, `has_auxiliary_signals`, `payload_kind`, `payload_json` e `ingested_at`.
+  - Tabela **`app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`:** persiste preferências locais do app, atualmente `preferred_focus_steamid` e `preferred_player_name` (`GetPreferredPlayer` / `SetPreferredPlayer`).
+
+### Bindings Wails (`app.go`)
+- **Estado e preferências:** `GetDatabaseStatus`, `SetDatabasePath`, `GetPreferredPlayer`, `SetPreferredPlayer`.
+- **Consultas de análise:** `GetCoachOverview(selectedSteamID, mapName, sideFilter)` e `GetMatchDetail(demoSHA256, focusSteamID, rulesetVersion, sideFilter)`.
+- **Ingestão e arquivos:** `SelectDemoFile` (`*.dem;*.bz2;*.gz;*.zip`), `SelectDemoDirectory`, `ScanDemosInDirectory`, `InspectDemoPath`, `ImportDemoFile`, `ImportDemoDirectory` e `OpenDataDir` (`explorer` no Windows).
+- **Links externos:** `OpenExternalURL` (`runtime.BrowserOpenURL`, restrito a `http://` / `https://`).
+
+### Contrato frontend e resiliência (`frontend/src/`)
+- **Tipagem espelhada (`frontend/src/types/coach.ts`):** structs Go espelhados em TypeScript (`CoachOverview`, `CoachMatchDetail`, `HudSummary`, `CombatSummary`, `MapStatRow`, `TrainingVideo`, `IngestResult`, `BatchIngestResult`, `PreferredPlayer`).
+- **Prevenção de `null` e `ErrorBoundary`:** todas as slices retornadas por `GetCoachOverview` e `GetMatchDetail` são inicializadas como `[]T{}` (nunca `nil`/`null` em JSON); o frontend aplica guards (`Array.isArray`, `Number.isFinite`) e envolve a view principal e o detalhe de partida em `ErrorBoundary` com botão **Voltar para Partidas**.
+- **HUD tático e UX de coach:** tema carvão/grafite quente (`#121110`) com acentos pontuais CT (`#5ea8e6`) e TR (`#e5a93c`), filtro de lado **`Geral | CT | TR`**, `ScopeBadge` explícito em **Visão Geral**, **Combate & Mira** e **Economia & Granadas**, situações agrupadas por frequência (com referências brutas `Round X · frame Y` recolhidas em `TechnicalAuditDrawer.rawMoments`), esquema tático SVG (`MapSchematic.tsx`), vídeos curados do YouTube e importação nativa com accordion **Onde encontrar suas demos?**.
