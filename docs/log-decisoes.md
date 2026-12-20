@@ -424,7 +424,7 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
 
 ## DEC-037: Mapa de dano por região do corpo (`HitGroup`) em `Combate & Mira`
 - **Data:** 2026-12-20
-- **Status:** Aprovada / Planejada
+- **Status:** Aceita (implementada no Passo 3 — ver `DEC-039`)
 - **Contexto:** Apenas `HS%` agregado não mostra com clareza se o jogador erra o *crosshair placement* acertando mais peito, estômago, braços ou pernas — e misturar dano de granada/molotov/queda distorce a leitura de mira.
 - **Decisão:**
   1. Ampliar a leitura de `events.PlayerHurt` no parser nativo (`internal/parser/native.go`) para contabilizar **`Head`**, **`Chest`**, **`Stomach`**, **`Arms`** e **`Legs`**, filtrando **exclusivamente armas de fogo** (descartando granadas, molotov/incendiária, faca e dano de ambiente/queda).
@@ -435,9 +435,29 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
 
 ## DEC-038: Evolução do motor de análise (impacto real de utilitárias/flash e fases do round)
 - **Data:** 2026-12-20
-- **Status:** Aprovada / Planejada
+- **Status:** Aceita (implementada no Passo 3 — ver `DEC-039`)
 - **Contexto:** Contar apenas granadas perdidas na morte não diferencia quem realmente cria espaço com flashes/utilitárias de quem desperdiça recursos; igualmente, somar todas as mortes sem separar o relógio do round mistura erros de controle inicial com rotações ou pós-plant.
 - **Decisão:**
   1. **Impacto real de utilitárias/flash:** expandir o motor nativo para medir **`enemies_flashed`**, **`team_flashed`** (incluindo duração/assistências de flash quando disponíveis) em conjunto com as sobras de utilitárias na morte.
   2. **Fases do round:** segmentar mortes e duelos por janela temporal do round — **Início (`1:55–1:35`)**, **Meio (`1:35–0:50`)** e **Final (`0:50–0:00`)** — para isolar erros de abertura, decisões de mid-round e disciplina de endgame/post-plant.
 - **Consequências:** Análises mais profundas e acionáveis, separando claramente qualidade de utilitária e tomada de decisão em cada etapa do round.
+
+---
+
+## DEC-039: Conclusão do Passo 3 — Evolução do Motor de Métricas (`HitGroup`, Flash e Fases do Round)
+- **Data:** 2026-12-20
+- **Status:** Aceita (implementada em `internal/parser/native.go`, `internal/store/ingest.go`, `internal/store/sqlite.go` e `frontend/src/`)
+- **Contexto:** Consolidar as evoluções planejadas em `DEC-037` e `DEC-038` no parser nativo `demoinfocs-golang/v5` (`v5.3.0`) sem quebrar JSONs já salvos em `%APPDATA%\CS2Evolution\parsed\` nem o índice SQLite `history.db`.
+- **Decisão:**
+  1. **Extração nativa no parser (`internal/parser/native.go`):**
+     - `body_hitgroups` (`*SideBodyHitGroups`): 5 regiões agrupadas (`head`, `chest`, `stomach`, `arms`, `legs`), somando acertos e dano apenas de armas de fogo (`IsFirearmWeapon`: pistolas, SMGs, pesadas e rifles; ignora HE, molotov/incendiária, faca, zeus, equipamento e dano de mundo), separadas por `all` / `CT` / `TR`.
+     - `flash_impact` (`*SideFlashMetrics`): `enemies_flashed` e `team_flashed` via `events.PlayerFlashed` (ignorando warmup, mortos e self-flash) e `flash_assists` via `events.Kill.AssistedFlash`, separados por lado.
+     - `round_phases` (`*SideRoundPhases`): abates e mortes segmentados por `early` (`1:55–1:35`), `mid` (`1:35–0:50`) e `late` (`0:50–0:00` e pós-plant) medidos a partir de `events.RoundFreezetimeEnd`, separados por lado.
+  2. **Compatibilidade segura com JSONs legados:** todos os novos campos usam `omitempty` em `ParsedPlayer` e ponteiros opcionais em `rawBundle` (`internal/store/sqlite.go`). Registros antigos sem esses blocos carregam sem erro com `HasData: false` e slices sempre inicializadas (`5` regiões / `3` fases).
+  3. **Integração no backend (`internal/store/ingest.go` e `internal/store/sqlite.go`):** `buildNativeBundle` grava `body_hitgroups` e `round_phases` em `combat_signals` e `flash_impact` em `demo_signals`. `CoachOverview` expõe `hitgroupStats`, `flashSummary` e `roundPhases` respeitando os filtros de mapa e lado (`Geral | CT | TR`). Em `ComputeRoleAffinity`, o arquétipo **Suporte** passa a usar `enemiesFlashed` e `flashAssists` quando disponíveis (mantendo fallback `0` para demos antigas).
+  4. **Novos cards no frontend (`frontend/src/`):**
+     - `HitGroupBodyCard` (`frontend/src/components/HitGroupBodyCard.tsx`): silhueta SVG minimalista offline na paleta carvão/bronze colorida por intensidade, barras com `% de acertos` e `% de dano` e insight curto de altura de mira (em **Combate & Mira**).
+     - `RoundPhasesCard` (`frontend/src/components/RoundPhasesCard.tsx`): abates, mortes, saldo e resumo entre `Início`, `Meio` e `Fim` (em **Combate & Mira**).
+     - Card compacto **Flash & Utilitárias** em **Economia & Granadas** exibindo inimigos cegos, aliados cegos, assistências de flash e sobras na morte.
+  5. **Validação:** `go test -v ./...` (`TestClassifyHitGroupAndFirearmFilter`, `TestClassifyRoundPhase`, `TestLegacyJSONFallbackSafe` e `TestHitGroupFlashAndRoundPhasesAggregation`) e `npm --prefix frontend run build` (`tsc --noEmit && vite build`) executados e aprovados.
+- **Consequências:** Diagnóstico visual mais preciso de altura de mira, impacto real de utilitárias e desempenho por fase do round, mantendo retrocompatibilidade total com o histórico já salvo.

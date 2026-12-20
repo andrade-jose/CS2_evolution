@@ -407,6 +407,158 @@ export namespace store {
 	        this.note = source["note"];
 	    }
 	}
+	export class RoundPhaseBucket {
+	    key: string;
+	    label: string;
+	    timeSpan: string;
+	    kills: number;
+	    deaths: number;
+	    diff: number;
+	    tone: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RoundPhaseBucket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.timeSpan = source["timeSpan"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.diff = source["diff"];
+	        this.tone = source["tone"];
+	    }
+	}
+	export class RoundPhaseSummary {
+	    side: string;
+	    hasData: boolean;
+	    summary: string;
+	    phases: RoundPhaseBucket[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RoundPhaseSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.side = source["side"];
+	        this.hasData = source["hasData"];
+	        this.summary = source["summary"];
+	        this.phases = this.convertValues(source["phases"], RoundPhaseBucket);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class FlashSummary {
+	    side: string;
+	    enemiesFlashed: number;
+	    teamFlashed: number;
+	    flashAssists: number;
+	    utilLostDeaths: number;
+	    utilLostTotal: number;
+	    hasData: boolean;
+	    summary: string;
+	    tone: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FlashSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.side = source["side"];
+	        this.enemiesFlashed = source["enemiesFlashed"];
+	        this.teamFlashed = source["teamFlashed"];
+	        this.flashAssists = source["flashAssists"];
+	        this.utilLostDeaths = source["utilLostDeaths"];
+	        this.utilLostTotal = source["utilLostTotal"];
+	        this.hasData = source["hasData"];
+	        this.summary = source["summary"];
+	        this.tone = source["tone"];
+	    }
+	}
+	export class HitGroupRegionStat {
+	    key: string;
+	    label: string;
+	    hits: number;
+	    damage: number;
+	    hitPct: number;
+	    damagePct: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new HitGroupRegionStat(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.hits = source["hits"];
+	        this.damage = source["damage"];
+	        this.hitPct = source["hitPct"];
+	        this.damagePct = source["damagePct"];
+	    }
+	}
+	export class HitGroupStats {
+	    side: string;
+	    totalHits: number;
+	    totalDamage: number;
+	    hasData: boolean;
+	    insight: string;
+	    insightTone: string;
+	    regions: HitGroupRegionStat[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HitGroupStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.side = source["side"];
+	        this.totalHits = source["totalHits"];
+	        this.totalDamage = source["totalDamage"];
+	        this.hasData = source["hasData"];
+	        this.insight = source["insight"];
+	        this.insightTone = source["insightTone"];
+	        this.regions = this.convertValues(source["regions"], HitGroupRegionStat);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CombatMoment {
 	    mapName: string;
 	    situation: string;
@@ -597,6 +749,9 @@ export namespace store {
 	    headline?: CoachCallout;
 	    hudSummary?: HudSummary;
 	    combatSummary?: CombatSummary;
+	    hitgroupStats?: HitGroupStats;
+	    flashSummary?: FlashSummary;
+	    roundPhases?: RoundPhaseSummary;
 	    primaryKpis: CoachKpi[];
 	    teamContext?: TeamContext;
 	    trainingPlan: CoachCallout[];
@@ -632,6 +787,9 @@ export namespace store {
 	        this.headline = this.convertValues(source["headline"], CoachCallout);
 	        this.hudSummary = this.convertValues(source["hudSummary"], HudSummary);
 	        this.combatSummary = this.convertValues(source["combatSummary"], CombatSummary);
+	        this.hitgroupStats = this.convertValues(source["hitgroupStats"], HitGroupStats);
+	        this.flashSummary = this.convertValues(source["flashSummary"], FlashSummary);
+	        this.roundPhases = this.convertValues(source["roundPhases"], RoundPhaseSummary);
 	        this.primaryKpis = this.convertValues(source["primaryKpis"], CoachKpi);
 	        this.teamContext = this.convertValues(source["teamContext"], TeamContext);
 	        this.trainingPlan = this.convertValues(source["trainingPlan"], CoachCallout);
@@ -695,6 +853,9 @@ export namespace store {
 	
 	
 	
+	
+	
+	
 	export class PlayerRolePrefs {
 	    steamId: string;
 	    isIgl: boolean;
@@ -725,6 +886,8 @@ export namespace store {
 	        this.isIgl = source["isIgl"];
 	    }
 	}
+	
+	
 	
 	
 	export class Tactic {

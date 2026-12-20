@@ -203,23 +203,79 @@ type RoleAffinity struct {
 
 // RoleAffinityInput reúne métricas já disponíveis no recorte (com fallback seguro 0).
 type RoleAffinityInput struct {
-	Side          string
-	Rounds        int
-	Kills         int
-	Deaths        int
-	Assists       int
-	OpeningKills  int
-	OpeningDeaths int
-	AvgADR        float64
-	HasADR        bool
-	HeadRate      float64
-	HasHeadRate   bool
-	KitRate       float64
-	HasKitRate    bool
-	EconAlignRate float64
-	HasEconRate   bool
-	UtilUseRate   float64
-	HasUtilRate   bool
+	Side           string
+	Rounds         int
+	Kills          int
+	Deaths         int
+	Assists        int
+	OpeningKills   int
+	OpeningDeaths  int
+	AvgADR         float64
+	HasADR         bool
+	HeadRate       float64
+	HasHeadRate    bool
+	KitRate        float64
+	HasKitRate     bool
+	EconAlignRate  float64
+	HasEconRate    bool
+	UtilUseRate    float64
+	HasUtilRate    bool
+	EnemiesFlashed int
+	FlashAssists   int
+	HasFlashStats  bool
+}
+
+// HitGroupRegionStat resume acertos, dano e percentuais em 1 região do corpo.
+type HitGroupRegionStat struct {
+	Key       string  `json:"key"`
+	Label     string  `json:"label"`
+	Hits      int     `json:"hits"`
+	Damage    int     `json:"damage"`
+	HitPct    float64 `json:"hitPct"`
+	DamagePct float64 `json:"damagePct"`
+}
+
+// HitGroupStats consolida o mapa de dano por região do corpo no recorte ativo.
+type HitGroupStats struct {
+	Side        string               `json:"side"`
+	TotalHits   int                  `json:"totalHits"`
+	TotalDamage int                  `json:"totalDamage"`
+	HasData     bool                 `json:"hasData"`
+	Insight     string               `json:"insight"`
+	InsightTone string               `json:"insightTone"` // "ok" | "attention" | "neutral"
+	Regions     []HitGroupRegionStat `json:"regions"`
+}
+
+// FlashSummary consolida impacto de flashes e sobras de utilitárias na morte.
+type FlashSummary struct {
+	Side           string `json:"side"`
+	EnemiesFlashed int    `json:"enemiesFlashed"`
+	TeamFlashed    int    `json:"teamFlashed"`
+	FlashAssists   int    `json:"flashAssists"`
+	UtilLostDeaths int    `json:"utilLostDeaths"`
+	UtilLostTotal  int    `json:"utilLostTotal"`
+	HasData        bool   `json:"hasData"`
+	Summary        string `json:"summary"`
+	Tone           string `json:"tone"` // "ok" | "attention" | "neutral"
+}
+
+// RoundPhaseBucket resume kills e mortes de uma fase do round.
+type RoundPhaseBucket struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	TimeSpan string `json:"timeSpan"`
+	Kills    int    `json:"kills"`
+	Deaths   int    `json:"deaths"`
+	Diff     int    `json:"diff"`
+	Tone     string `json:"tone"` // "ok" | "attention" | "neutral"
+}
+
+// RoundPhaseSummary consolida a distribuição de abates e mortes por fase do round.
+type RoundPhaseSummary struct {
+	Side    string             `json:"side"`
+	HasData bool               `json:"hasData"`
+	Summary string             `json:"summary"`
+	Phases  []RoundPhaseBucket `json:"phases"`
 }
 
 // PlayerRolePrefs armazena preferências manuais complementares do jogador (ex.: IGL / Capitão).
@@ -256,8 +312,11 @@ type CoachOverview struct {
 	RoleProfile          *RoleAffinity    `json:"roleProfile,omitempty"`
 	IsIGL                bool             `json:"isIgl"`
 	Headline             *CoachCallout    `json:"headline,omitempty"`
-	HudSummary           *HudSummary      `json:"hudSummary,omitempty"`
-	CombatSummary        *CombatSummary   `json:"combatSummary,omitempty"`
+	HudSummary           *HudSummary        `json:"hudSummary,omitempty"`
+	CombatSummary        *CombatSummary     `json:"combatSummary,omitempty"`
+	HitgroupStats        *HitGroupStats     `json:"hitgroupStats,omitempty"`
+	FlashSummary         *FlashSummary      `json:"flashSummary,omitempty"`
+	RoundPhases          *RoundPhaseSummary `json:"roundPhases,omitempty"`
 	PrimaryKpis          []CoachKpi       `json:"primaryKpis"`
 	TeamContext          *TeamContext     `json:"teamContext,omitempty"`
 	TrainingPlan         []CoachCallout   `json:"trainingPlan"`
@@ -398,6 +457,7 @@ type rawBundle struct {
 			Deaths int    `json:"deaths_during_reload"`
 			Total  int    `json:"eligible_reloads"`
 		} `json:"deaths_during_reload"`
+		FlashImpact *parser.SideFlashMetrics `json:"flash_impact"`
 	} `json:"demo_signals"`
 	CombatSignals *struct {
 		Adr struct {
@@ -411,6 +471,8 @@ type rawBundle struct {
 			HeadRate float64 `json:"head_hit_rate"`
 			LegsRate float64 `json:"legs_hit_rate"`
 		} `json:"hitgroup_distribution"`
+		BodyHitGroups *parser.SideBodyHitGroups `json:"body_hitgroups"`
+		RoundPhases   *parser.SideRoundPhases   `json:"round_phases"`
 	} `json:"combat_signals"`
 	EconomySignals *struct {
 		Individual struct {
@@ -1089,6 +1151,10 @@ func ComputeRoleAffinity(in RoleAffinityInput) RoleAffinity {
 	if in.HasEconRate {
 		supportScore += clamp01(in.EconAlignRate) * 14.0
 	}
+	if in.HasFlashStats && in.Rounds > 0 {
+		supportScore += clamp01((float64(in.EnemiesFlashed)/rounds)/0.60)*16.0 +
+			clamp01((float64(in.FlashAssists)/rounds)/0.15)*10.0
+	}
 
 	total := awperScore + riflerScore + supportScore
 	if total <= 0 {
@@ -1176,6 +1242,9 @@ func ComputeRoleAffinity(in RoleAffinityInput) RoleAffinity {
 		if in.HasEconRate {
 			parts = append(parts, fmt.Sprintf("economia alinhada em %s", pct(in.EconAlignRate)))
 		}
+		if in.HasFlashStats && (in.EnemiesFlashed > 0 || in.FlashAssists > 0) {
+			parts = append(parts, fmt.Sprintf("%d inimigo(s) cegado(s) e %d assist. de flash", in.EnemiesFlashed, in.FlashAssists))
+		}
 		summary = "Seu jogo coletivo se destaca como Suporte: " + strings.Join(parts, ", ") + "."
 	default:
 		parts := []string{fmt.Sprintf("%.2f abates/round (K/D %.2f) no recorte %s", kpr, kd, scopeText)}
@@ -1199,6 +1268,245 @@ func ComputeRoleAffinity(in RoleAffinityInput) RoleAffinity {
 		Summary:     summary,
 		Side:        side,
 		HasData:     true,
+	}
+}
+
+func selectSideBodyHitGroups(s *parser.SideBodyHitGroups, side string) parser.BodyHitGroups {
+	if s == nil {
+		return parser.BodyHitGroups{}
+	}
+	switch side {
+	case "ct":
+		return s.CT
+	case "tr":
+		return s.TR
+	default:
+		return s.All
+	}
+}
+
+func addBodyHitGroups(dst *parser.BodyHitGroups, src parser.BodyHitGroups) {
+	dst.Head.Hits += src.Head.Hits
+	dst.Head.Damage += src.Head.Damage
+	dst.Chest.Hits += src.Chest.Hits
+	dst.Chest.Damage += src.Chest.Damage
+	dst.Stomach.Hits += src.Stomach.Hits
+	dst.Stomach.Damage += src.Stomach.Damage
+	dst.Arms.Hits += src.Arms.Hits
+	dst.Arms.Damage += src.Arms.Damage
+	dst.Legs.Hits += src.Legs.Hits
+	dst.Legs.Damage += src.Legs.Damage
+}
+
+func selectSideFlashMetrics(s *parser.SideFlashMetrics, side string) parser.FlashMetrics {
+	if s == nil {
+		return parser.FlashMetrics{}
+	}
+	switch side {
+	case "ct":
+		return s.CT
+	case "tr":
+		return s.TR
+	default:
+		return s.All
+	}
+}
+
+func selectSideRoundPhases(s *parser.SideRoundPhases, side string) parser.PhaseKillsDeaths {
+	if s == nil {
+		return parser.PhaseKillsDeaths{}
+	}
+	switch side {
+	case "ct":
+		return s.CT
+	case "tr":
+		return s.TR
+	default:
+		return s.All
+	}
+}
+
+func addRoundPhases(dst *parser.PhaseKillsDeaths, src parser.PhaseKillsDeaths) {
+	dst.EarlyKills += src.EarlyKills
+	dst.EarlyDeaths += src.EarlyDeaths
+	dst.MidKills += src.MidKills
+	dst.MidDeaths += src.MidDeaths
+	dst.LateKills += src.LateKills
+	dst.LateDeaths += src.LateDeaths
+}
+
+func buildHitGroupStats(side string, body parser.BodyHitGroups, hasField bool) HitGroupStats {
+	rawRegions := []struct {
+		key    string
+		label  string
+		bucket parser.HitGroupBucket
+	}{
+		{key: "head", label: "Cabeça", bucket: body.Head},
+		{key: "chest", label: "Peito", bucket: body.Chest},
+		{key: "stomach", label: "Estômago", bucket: body.Stomach},
+		{key: "arms", label: "Braços", bucket: body.Arms},
+		{key: "legs", label: "Pernas", bucket: body.Legs},
+	}
+	totalHits := 0
+	totalDmg := 0
+	for _, r := range rawRegions {
+		totalHits += r.bucket.Hits
+		totalDmg += r.bucket.Damage
+	}
+
+	regions := make([]HitGroupRegionStat, 0, len(rawRegions))
+	for _, r := range rawRegions {
+		hitPct := 0.0
+		dmgPct := 0.0
+		if totalHits > 0 {
+			hitPct = (float64(r.bucket.Hits) / float64(totalHits)) * 100.0
+		}
+		if totalDmg > 0 {
+			dmgPct = (float64(r.bucket.Damage) / float64(totalDmg)) * 100.0
+		}
+		regions = append(regions, HitGroupRegionStat{
+			Key:       r.key,
+			Label:     r.label,
+			Hits:      r.bucket.Hits,
+			Damage:    r.bucket.Damage,
+			HitPct:    hitPct,
+			DamagePct: dmgPct,
+		})
+	}
+
+	if !hasField || totalHits == 0 {
+		return HitGroupStats{
+			Side:        side,
+			TotalHits:   0,
+			TotalDamage: 0,
+			HasData:     false,
+			Insight:     "Sem mapa de dano por região neste recorte. Reimporte a demo para coletar os 5 hitgroups.",
+			InsightTone: "neutral",
+			Regions:     regions,
+		}
+	}
+
+	headPct := regions[0].HitPct
+	stomachLegsPct := regions[2].HitPct + regions[4].HitPct
+	insight := fmt.Sprintf("Distribuição equilibrada entre cabeça (%.1f%%) e tronco neste recorte (%s).", headPct, sideFilterLabel(side))
+	tone := "neutral"
+	switch {
+	case totalHits >= 8 && stomachLegsPct >= 42.0:
+		insight = fmt.Sprintf("Mira baixa: %.1f%% dos acertos caíram em estômago/pernas. Suba o crosshair pré-duelo para a linha do peito/cabeça.", stomachLegsPct)
+		tone = "attention"
+	case totalHits >= 8 && headPct >= 30.0:
+		insight = fmt.Sprintf("Ótima altura de mira: %.1f%% dos acertos atingiram a cabeça no recorte %s.", headPct, sideFilterLabel(side))
+		tone = "ok"
+	case totalHits >= 8 && regions[4].HitPct >= 18.0:
+		insight = fmt.Sprintf("%.1f%% dos acertos foram nas pernas. Ajuste o pré-aim acima da linha da cintura.", regions[4].HitPct)
+		tone = "attention"
+	}
+
+	return HitGroupStats{
+		Side:        side,
+		TotalHits:   totalHits,
+		TotalDamage: totalDmg,
+		HasData:     true,
+		Insight:     insight,
+		InsightTone: tone,
+		Regions:     regions,
+	}
+}
+
+func buildFlashSummary(side string, f parser.FlashMetrics, hasField bool, utilLostDeaths int, utilLostTotal int) FlashSummary {
+	if !hasField {
+		return FlashSummary{
+			Side:           side,
+			UtilLostDeaths: utilLostDeaths,
+			UtilLostTotal:  utilLostTotal,
+			HasData:        false,
+			Summary:        "Sem métricas de flash neste recorte. Reimporte a demo para contabilizar inimigos/aliados cegos e assistências.",
+			Tone:           "neutral",
+		}
+	}
+
+	tone := "neutral"
+	var summary string
+	switch {
+	case f.TeamFlashed >= 4 && f.TeamFlashed > f.EnemiesFlashed:
+		tone = "attention"
+		summary = fmt.Sprintf("Mais aliados (%d) do que inimigos (%d) cegos. Avise antes de lançar e ajuste flashes mais altas/curtas.", f.TeamFlashed, f.EnemiesFlashed)
+	case f.EnemiesFlashed >= 5 && f.TeamFlashed <= f.EnemiesFlashed/2:
+		tone = "ok"
+		summary = fmt.Sprintf("Bom impacto de flash: %d inimigo(s) cego(s) e %d assistência(s) com baixo fogo amigo (%d).", f.EnemiesFlashed, f.FlashAssists, f.TeamFlashed)
+	default:
+		summary = fmt.Sprintf("%d inimigo(s) cego(s), %d aliado(s) cego(s) e %d assistência(s) de flash no recorte %s.", f.EnemiesFlashed, f.TeamFlashed, f.FlashAssists, sideFilterLabel(side))
+	}
+
+	return FlashSummary{
+		Side:           side,
+		EnemiesFlashed: f.EnemiesFlashed,
+		TeamFlashed:    f.TeamFlashed,
+		FlashAssists:   f.FlashAssists,
+		UtilLostDeaths: utilLostDeaths,
+		UtilLostTotal:  utilLostTotal,
+		HasData:        true,
+		Summary:        summary,
+		Tone:           tone,
+	}
+}
+
+func buildRoundPhaseSummary(side string, p parser.PhaseKillsDeaths, hasField bool) RoundPhaseSummary {
+	makeBucket := func(key, label, span string, kills, deaths int) RoundPhaseBucket {
+		diff := kills - deaths
+		tone := "neutral"
+		if diff > 0 {
+			tone = "ok"
+		} else if diff < 0 {
+			tone = "attention"
+		}
+		return RoundPhaseBucket{
+			Key:      key,
+			Label:    label,
+			TimeSpan: span,
+			Kills:    kills,
+			Deaths:   deaths,
+			Diff:     diff,
+			Tone:     tone,
+		}
+	}
+
+	phases := []RoundPhaseBucket{
+		makeBucket("early", "Início", "1:55–1:35", p.EarlyKills, p.EarlyDeaths),
+		makeBucket("mid", "Meio", "1:35–0:50", p.MidKills, p.MidDeaths),
+		makeBucket("late", "Fim", "0:50–0:00", p.LateKills, p.LateDeaths),
+	}
+
+	totalEvents := p.EarlyKills + p.EarlyDeaths + p.MidKills + p.MidDeaths + p.LateKills + p.LateDeaths
+	if !hasField || totalEvents == 0 {
+		return RoundPhaseSummary{
+			Side:    side,
+			HasData: false,
+			Summary: "Sem registros de fase do round neste recorte. Reimporte a demo para analisar início, meio e fim.",
+			Phases:  phases,
+		}
+	}
+
+	worst := phases[0]
+	best := phases[0]
+	for _, b := range phases[1:] {
+		if b.Diff < worst.Diff {
+			worst = b
+		}
+		if b.Diff > best.Diff {
+			best = b
+		}
+	}
+	summary := fmt.Sprintf("Saldo mais forte em %s (%+d) e mais pressionado em %s (%+d) no recorte %s.", best.Label, best.Diff, worst.Label, worst.Diff, sideFilterLabel(side))
+	if worst.Diff == best.Diff {
+		summary = fmt.Sprintf("Desempenho uniforme entre início, meio e fim no recorte %s.", sideFilterLabel(side))
+	}
+
+	return RoundPhaseSummary{
+		Side:    side,
+		HasData: true,
+		Summary: summary,
+		Phases:  phases,
 	}
 }
 
@@ -1342,6 +1650,12 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	var adrCount, hitgroupCount, kitRounds, kitEligible, misalignedTotal, econEligible, zeroKitRounds int
 	var utilDeaths, utilEligible, utilTotal, flashLost, smokeLost, molyLost, heLost int
 	var ctPlayed, ctWon, tPlayed, tWon int
+	var bodyAcc parser.BodyHitGroups
+	var hasBodyData bool
+	var flashAcc parser.FlashMetrics
+	var hasFlashData bool
+	var phaseAcc parser.PhaseKillsDeaths
+	var hasPhaseData bool
 	matches := []CoachMatchCard{}
 	allMoments := []CombatMoment{}
 	type mapAcc struct {
@@ -1579,6 +1893,16 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 					legsRateSum += hg.LegsRate
 					hitgroupCount++
 				}
+				if bhg := bundle.CombatSignals.BodyHitGroups; bhg != nil {
+					hasBodyData = true
+					sel := selectSideBodyHitGroups(bhg, activeSide)
+					addBodyHitGroups(&bodyAcc, sel)
+				}
+				if rp := bundle.CombatSignals.RoundPhases; rp != nil {
+					hasPhaseData = true
+					sel := selectSideRoundPhases(rp, activeSide)
+					addRoundPhases(&phaseAcc, sel)
+				}
 			}
 			if bundle.EconomySignals != nil {
 				kitRounds += bundle.EconomySignals.Kit.KitRounds
@@ -1596,6 +1920,13 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 				smokeLost += u.ByType.Smoke
 				molyLost += u.ByType.Molotov
 				heLost += u.ByType.HE
+				if fi := bundle.DemoSignals.FlashImpact; fi != nil {
+					hasFlashData = true
+					sel := selectSideFlashMetrics(fi, activeSide)
+					flashAcc.EnemiesFlashed += sel.EnemiesFlashed
+					flashAcc.TeamFlashed += sel.TeamFlashed
+					flashAcc.FlashAssists += sel.FlashAssists
+				}
 			}
 		}
 
@@ -2016,6 +2347,15 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		roleInput.UtilUseRate = 1.0 - float64(utilDeaths)/float64(utilEligible)
 		roleInput.HasUtilRate = true
 	}
+	if hasFlashData {
+		roleInput.EnemiesFlashed = flashAcc.EnemiesFlashed
+		roleInput.FlashAssists = flashAcc.FlashAssists
+		roleInput.HasFlashStats = true
+	}
+	hitgroupStats := buildHitGroupStats(activeSide, bodyAcc, hasBodyData)
+	flashSummary := buildFlashSummary(activeSide, flashAcc, hasFlashData, utilDeaths, utilTotal)
+	roundPhases := buildRoundPhaseSummary(activeSide, phaseAcc, hasPhaseData)
+
 	roleProfile := ComputeRoleAffinity(roleInput)
 	isIGL := readIsIGL(db, activeSID)
 
@@ -2032,6 +2372,9 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		Headline:            headline,
 		HudSummary:          hudSummary,
 		CombatSummary:       combatSummary,
+		HitgroupStats:       &hitgroupStats,
+		FlashSummary:        &flashSummary,
+		RoundPhases:         &roundPhases,
 		PrimaryKpis: []CoachKpi{
 			{Label: "Impacto nas aberturas", Value: fmt.Sprintf("%+d", openDiff), Hint: fmt.Sprintf("%d venc. / %d perd.", openK, openD), Tone: openTone, Badge: "Duelos iniciais"},
 			{Label: "Dano por round", Value: adrStr, Hint: adrHint, Tone: adrTone, Badge: "Combate"},

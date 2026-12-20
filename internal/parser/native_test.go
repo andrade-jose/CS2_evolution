@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
 )
 
 func TestParseDemoFileInvalidAndTruncated(t *testing.T) {
@@ -52,5 +55,99 @@ func TestSanitizeParseErrorStripsStacktrace(t *testing.T) {
 	}
 	if !strings.Contains(msg, "formato/patch incompatível") {
 		t.Fatalf("mensagem amigável inesperada: %q", msg)
+	}
+}
+
+func TestClassifyHitGroupAndFirearmFilter(t *testing.T) {
+	// Filtro de armas de fogo
+	firearms := []common.EquipmentType{
+		common.EqAK47,
+		common.EqM4A1,
+		common.EqAWP,
+		common.EqGlock,
+		common.EqMP9,
+		common.EqNova,
+	}
+	for _, eq := range firearms {
+		if !IsFirearmWeapon(&common.Equipment{Type: eq}) {
+			t.Errorf("esperava firearm=true para %v", eq)
+		}
+	}
+	nonFirearms := []common.EquipmentType{
+		common.EqHE,
+		common.EqMolotov,
+		common.EqIncendiary,
+		common.EqFlash,
+		common.EqSmoke,
+		common.EqKnife,
+		common.EqZeus,
+		common.EqWorld,
+		common.EqUnknown,
+	}
+	for _, eq := range nonFirearms {
+		if IsFirearmWeapon(&common.Equipment{Type: eq}) {
+			t.Errorf("esperava firearm=false para %v", eq)
+		}
+	}
+	if IsFirearmWeapon(nil) {
+		t.Error("esperava firearm=false para nil")
+	}
+
+	// Agrupamento das 5 regiões
+	var body BodyHitGroups
+	if !RecordBodyHit(&body, events.HitGroupHead, 100) {
+		t.Fatal("esperava acerto head registrado")
+	}
+	if !RecordBodyHit(&body, events.HitGroupChest, 27) {
+		t.Fatal("esperava acerto chest registrado")
+	}
+	if !RecordBodyHit(&body, events.HitGroupStomach, 34) {
+		t.Fatal("esperava acerto stomach registrado")
+	}
+	if !RecordBodyHit(&body, events.HitGroupLeftArm, 20) || !RecordBodyHit(&body, events.HitGroupRightArm, 25) {
+		t.Fatal("esperava acertos arms registrados")
+	}
+	if !RecordBodyHit(&body, events.HitGroupLeftLeg, 18) || !RecordBodyHit(&body, events.HitGroupRightLeg, 22) {
+		t.Fatal("esperava acertos legs registrados")
+	}
+	if RecordBodyHit(&body, events.HitGroupGeneric, 15) || RecordBodyHit(&body, events.HitGroupGear, 10) {
+		t.Fatal("esperava hitgroup generic/gear ignorados")
+	}
+	if body.Head != (HitGroupBucket{Hits: 1, Damage: 100}) ||
+		body.Chest != (HitGroupBucket{Hits: 1, Damage: 27}) ||
+		body.Stomach != (HitGroupBucket{Hits: 1, Damage: 34}) ||
+		body.Arms != (HitGroupBucket{Hits: 2, Damage: 45}) ||
+		body.Legs != (HitGroupBucket{Hits: 2, Damage: 40}) {
+		t.Fatalf("agrupamento inesperado de hitgroups: %+v", body)
+	}
+}
+
+func TestClassifyRoundPhase(t *testing.T) {
+	cases := []struct {
+		elapsed float64
+		want    string
+	}{
+		{-2.0, "early"},
+		{0.0, "early"},
+		{19.9, "early"},
+		{20.0, "mid"},
+		{45.0, "mid"},
+		{64.9, "mid"},
+		{65.0, "late"},
+		{105.0, "late"},
+	}
+	for _, tc := range cases {
+		if got := ClassifyRoundPhase(tc.elapsed); got != tc.want {
+			t.Errorf("ClassifyRoundPhase(%.1f) = %q, want %q", tc.elapsed, got, tc.want)
+		}
+	}
+
+	var phases PhaseKillsDeaths
+	RecordRoundPhaseEvent(&phases, "early", true)
+	RecordRoundPhaseEvent(&phases, "early", false)
+	RecordRoundPhaseEvent(&phases, "mid", true)
+	RecordRoundPhaseEvent(&phases, "late", false)
+	if phases.EarlyKills != 1 || phases.EarlyDeaths != 1 || phases.MidKills != 1 || phases.LateDeaths != 1 {
+		t.Fatalf("contagem de fases inesperada: %+v", phases)
 	}
 }

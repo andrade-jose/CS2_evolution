@@ -267,6 +267,54 @@ export interface TrainingVideo {
   matched: boolean;
 }
 
+export interface HitGroupRegionStat {
+  key: string;
+  label: string;
+  hits: number;
+  damage: number;
+  hitPct: number;
+  damagePct: number;
+}
+
+export interface HitGroupStats {
+  side: SideFilter;
+  totalHits: number;
+  totalDamage: number;
+  hasData: boolean;
+  insight: string;
+  insightTone: CoachTone;
+  regions: HitGroupRegionStat[];
+}
+
+export interface FlashSummary {
+  side: SideFilter;
+  enemiesFlashed: number;
+  teamFlashed: number;
+  flashAssists: number;
+  utilLostDeaths: number;
+  utilLostTotal: number;
+  hasData: boolean;
+  summary: string;
+  tone: CoachTone;
+}
+
+export interface RoundPhaseBucket {
+  key: string;
+  label: string;
+  timeSpan: string;
+  kills: number;
+  deaths: number;
+  diff: number;
+  tone: CoachTone;
+}
+
+export interface RoundPhaseSummary {
+  side: SideFilter;
+  hasData: boolean;
+  summary: string;
+  phases: RoundPhaseBucket[];
+}
+
 export interface CoachOverview {
   players: PlayerIdentity[];
   availableMaps: string[];
@@ -281,6 +329,9 @@ export interface CoachOverview {
   headline?: CoachCallout;
   hudSummary?: HudSummary;
   combatSummary?: CombatSummary;
+  hitgroupStats?: HitGroupStats;
+  flashSummary?: FlashSummary;
+  roundPhases?: RoundPhaseSummary;
   primaryKpis: CoachKpi[];
   teamContext?: TeamContext;
   trainingPlan: CoachCallout[];

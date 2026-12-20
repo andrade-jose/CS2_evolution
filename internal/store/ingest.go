@@ -219,6 +219,8 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 				"head_hit_rate":  headRate,
 				"legs_hit_rate":  legsRate,
 			},
+			"body_hitgroups": pl.BodyHitGroups,
+			"round_phases":   pl.RoundPhases,
 		},
 		"economy_signals": map[string]any{
 			"individual_economy": map[string]any{
@@ -249,6 +251,7 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 					"he":      pl.HELost,
 				},
 			},
+			"flash_impact": pl.FlashStats,
 		},
 		"insights": map[string]any{
 			"zone_hotspots": zones,

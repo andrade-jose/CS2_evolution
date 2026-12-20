@@ -30,52 +30,206 @@ type ParsedEvidence struct {
 	Context string `json:"context"`
 }
 
+// HitGroupBucket acumula acertos e dano de armas de fogo em uma região do corpo.
+type HitGroupBucket struct {
+	Hits   int `json:"hits"`
+	Damage int `json:"damage"`
+}
+
+// BodyHitGroups agrupa acertos e dano em 5 regiões do corpo.
+type BodyHitGroups struct {
+	Head    HitGroupBucket `json:"head"`
+	Chest   HitGroupBucket `json:"chest"`
+	Stomach HitGroupBucket `json:"stomach"`
+	Arms    HitGroupBucket `json:"arms"`
+	Legs    HitGroupBucket `json:"legs"`
+}
+
+// SideBodyHitGroups separa o mapa de dano por região em All, CT e TR.
+type SideBodyHitGroups struct {
+	All BodyHitGroups `json:"all"`
+	CT  BodyHitGroups `json:"ct"`
+	TR  BodyHitGroups `json:"tr"`
+}
+
+// FlashMetrics consolida o impacto real de flashes do jogador.
+type FlashMetrics struct {
+	EnemiesFlashed int `json:"enemies_flashed"`
+	TeamFlashed    int `json:"team_flashed"`
+	FlashAssists   int `json:"flash_assists"`
+}
+
+// SideFlashMetrics separa os dados de flash em All, CT e TR.
+type SideFlashMetrics struct {
+	All FlashMetrics `json:"all"`
+	CT  FlashMetrics `json:"ct"`
+	TR  FlashMetrics `json:"tr"`
+}
+
+// PhaseKillsDeaths separa kills e mortes por fase do round.
+type PhaseKillsDeaths struct {
+	EarlyKills  int `json:"early_kills"`
+	EarlyDeaths int `json:"early_deaths"`
+	MidKills    int `json:"mid_kills"`
+	MidDeaths   int `json:"mid_deaths"`
+	LateKills   int `json:"late_kills"`
+	LateDeaths  int `json:"late_deaths"`
+}
+
+// SideRoundPhases separa as fases do round em All, CT e TR.
+type SideRoundPhases struct {
+	All PhaseKillsDeaths `json:"all"`
+	CT  PhaseKillsDeaths `json:"ct"`
+	TR  PhaseKillsDeaths `json:"tr"`
+}
+
 // ParsedPlayer consolida métricas reais por jogador na partida.
 type ParsedPlayer struct {
-	SteamID64         string           `json:"steamid64"`
-	Name              string           `json:"name"`
-	RoundsPlayed      int              `json:"rounds_played"`
-	RoundsWon         int              `json:"rounds_won"`
-	RoundsLost        int              `json:"rounds_lost"`
-	CTRoundsPlayed    int              `json:"ct_rounds_played"`
-	CTRoundsWon       int              `json:"ct_rounds_won"`
-	CTKills           int              `json:"ct_kills"`
-	CTDeaths          int              `json:"ct_deaths"`
-	CTAssists         int              `json:"ct_assists"`
-	CTOpeningKills    int              `json:"ct_opening_kills"`
-	CTOpeningDeaths   int              `json:"ct_opening_deaths"`
-	TRRoundsPlayed    int              `json:"tr_rounds_played"`
-	TRRoundsWon       int              `json:"tr_rounds_won"`
-	TRKills           int              `json:"tr_kills"`
-	TRDeaths          int              `json:"tr_deaths"`
-	TRAssists         int              `json:"tr_assists"`
-	TROpeningKills    int              `json:"tr_opening_kills"`
-	TROpeningDeaths   int              `json:"tr_opening_deaths"`
-	Kills             int              `json:"kills"`
-	Deaths            int              `json:"deaths"`
-	Assists           int              `json:"assists"`
-	Headshots         int              `json:"headshots"`
-	DamageDealt       int              `json:"damage_dealt"`
-	DamageTaken       int              `json:"damage_taken"`
-	HitsTotal         int              `json:"hits_total"`
-	HeadHits          int              `json:"head_hits"`
-	LegHits           int              `json:"leg_hits"`
-	CTBuyRounds       int              `json:"ct_buy_rounds"`
-	CTKitRounds       int              `json:"ct_kit_rounds"`
-	ZeroTeamKitRounds int              `json:"zero_team_kit_rounds"`
-	EconRounds        int              `json:"econ_rounds"`
-	MisalignedBuys    int              `json:"misaligned_buys"`
-	TotalSpent        int              `json:"total_spent"`
-	DeathsWithUtility int              `json:"deaths_with_utility"`
-	FlashLost         int              `json:"flash_lost"`
-	SmokeLost         int              `json:"smoke_lost"`
-	MolotovLost       int              `json:"molotov_lost"`
-	HELost            int              `json:"he_lost"`
-	UntradedDeaths    int              `json:"untraded_deaths"`
-	ZoneDeaths        map[string]int   `json:"zone_deaths,omitempty"`
-	ZoneUntraded      map[string]int   `json:"zone_untraded,omitempty"`
-	TradeEvidence     []ParsedEvidence `json:"trade_evidence,omitempty"`
-	OpeningEvidence   []ParsedEvidence `json:"opening_evidence,omitempty"`
+	SteamID64         string             `json:"steamid64"`
+	Name              string             `json:"name"`
+	RoundsPlayed      int                `json:"rounds_played"`
+	RoundsWon         int                `json:"rounds_won"`
+	RoundsLost        int                `json:"rounds_lost"`
+	CTRoundsPlayed    int                `json:"ct_rounds_played"`
+	CTRoundsWon       int                `json:"ct_rounds_won"`
+	CTKills           int                `json:"ct_kills"`
+	CTDeaths          int                `json:"ct_deaths"`
+	CTAssists         int                `json:"ct_assists"`
+	CTOpeningKills    int                `json:"ct_opening_kills"`
+	CTOpeningDeaths   int                `json:"ct_opening_deaths"`
+	TRRoundsPlayed    int                `json:"tr_rounds_played"`
+	TRRoundsWon       int                `json:"tr_rounds_won"`
+	TRKills           int                `json:"tr_kills"`
+	TRDeaths          int                `json:"tr_deaths"`
+	TRAssists         int                `json:"tr_assists"`
+	TROpeningKills    int                `json:"tr_opening_kills"`
+	TROpeningDeaths   int                `json:"tr_opening_deaths"`
+	Kills             int                `json:"kills"`
+	Deaths            int                `json:"deaths"`
+	Assists           int                `json:"assists"`
+	Headshots         int                `json:"headshots"`
+	DamageDealt       int                `json:"damage_dealt"`
+	DamageTaken       int                `json:"damage_taken"`
+	HitsTotal         int                `json:"hits_total"`
+	HeadHits          int                `json:"head_hits"`
+	LegHits           int                `json:"leg_hits"`
+	CTBuyRounds       int                `json:"ct_buy_rounds"`
+	CTKitRounds       int                `json:"ct_kit_rounds"`
+	ZeroTeamKitRounds int                `json:"zero_team_kit_rounds"`
+	EconRounds        int                `json:"econ_rounds"`
+	MisalignedBuys    int                `json:"misaligned_buys"`
+	TotalSpent        int                `json:"total_spent"`
+	DeathsWithUtility int                `json:"deaths_with_utility"`
+	FlashLost         int                `json:"flash_lost"`
+	SmokeLost         int                `json:"smoke_lost"`
+	MolotovLost       int                `json:"molotov_lost"`
+	HELost            int                `json:"he_lost"`
+	UntradedDeaths    int                `json:"untraded_deaths"`
+	BodyHitGroups     *SideBodyHitGroups `json:"body_hitgroups,omitempty"`
+	FlashStats        *SideFlashMetrics  `json:"flash_stats,omitempty"`
+	RoundPhases       *SideRoundPhases   `json:"round_phases,omitempty"`
+	ZoneDeaths        map[string]int     `json:"zone_deaths,omitempty"`
+	ZoneUntraded      map[string]int     `json:"zone_untraded,omitempty"`
+	TradeEvidence     []ParsedEvidence   `json:"trade_evidence,omitempty"`
+	OpeningEvidence   []ParsedEvidence   `json:"opening_evidence,omitempty"`
+}
+
+// IsFirearmWeapon retorna true apenas para armas de fogo (pistolas, SMGs, pesadas e rifles),
+// ignorando granadas, faca/zeus, equipamento e dano de mundo.
+func IsFirearmWeapon(w *common.Equipment) bool {
+	if w == nil {
+		return false
+	}
+	switch w.Class() {
+	case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
+		return true
+	default:
+		return false
+	}
+}
+
+// ClassifyHitGroup agrupa hitgroups da engine em 5 regiões corporais.
+func ClassifyHitGroup(hg events.HitGroup) string {
+	switch hg {
+	case events.HitGroupHead:
+		return "head"
+	case events.HitGroupChest:
+		return "chest"
+	case events.HitGroupStomach:
+		return "stomach"
+	case events.HitGroupLeftArm, events.HitGroupRightArm:
+		return "arms"
+	case events.HitGroupLeftLeg, events.HitGroupRightLeg:
+		return "legs"
+	default:
+		return ""
+	}
+}
+
+// RecordBodyHit contabiliza +1 acerto e +damage na região correspondente.
+func RecordBodyHit(target *BodyHitGroups, hg events.HitGroup, damage int) bool {
+	if target == nil || damage <= 0 {
+		return false
+	}
+	switch ClassifyHitGroup(hg) {
+	case "head":
+		target.Head.Hits++
+		target.Head.Damage += damage
+	case "chest":
+		target.Chest.Hits++
+		target.Chest.Damage += damage
+	case "stomach":
+		target.Stomach.Hits++
+		target.Stomach.Damage += damage
+	case "arms":
+		target.Arms.Hits++
+		target.Arms.Damage += damage
+	case "legs":
+		target.Legs.Hits++
+		target.Legs.Damage += damage
+	default:
+		return false
+	}
+	return true
+}
+
+// ClassifyRoundPhase classifica o tempo decorrido desde o fim do freeze time:
+// early (1:55–1:35 / <20s), mid (1:35–0:50 / 20s–65s), late (0:50–0:00 / >=65s).
+func ClassifyRoundPhase(elapsedSec float64) string {
+	if elapsedSec < 20.0 {
+		return "early"
+	}
+	if elapsedSec < 65.0 {
+		return "mid"
+	}
+	return "late"
+}
+
+// RecordRoundPhaseEvent incrementa kill ou death na fase correspondente.
+func RecordRoundPhaseEvent(target *PhaseKillsDeaths, phase string, isKill bool) {
+	if target == nil {
+		return
+	}
+	switch phase {
+	case "early":
+		if isKill {
+			target.EarlyKills++
+		} else {
+			target.EarlyDeaths++
+		}
+	case "mid":
+		if isKill {
+			target.MidKills++
+		} else {
+			target.MidDeaths++
+		}
+	default:
+		if isKill {
+			target.LateKills++
+		} else {
+			target.LateDeaths++
+		}
+	}
 }
 
 // ParsedDemo representa o resultado estruturado completo da ingestão nativa em Go.
@@ -187,6 +341,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 	playersMap := map[uint64]*ParsedPlayer{}
 	roundTeam := map[uint64]common.Team{}
 	roundNum := 0
+	roundLiveStartTick := 0
 	openingRecorded := false
 	var pending []pendingDeath
 
@@ -197,14 +352,28 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		acc, ok := playersMap[pl.SteamID64]
 		if !ok {
 			acc = &ParsedPlayer{
-				SteamID64:    strconv.FormatUint(pl.SteamID64, 10),
-				Name:         strings.TrimSpace(pl.Name),
-				ZoneDeaths:   map[string]int{},
-				ZoneUntraded: map[string]int{},
+				SteamID64:     strconv.FormatUint(pl.SteamID64, 10),
+				Name:          strings.TrimSpace(pl.Name),
+				BodyHitGroups: &SideBodyHitGroups{},
+				FlashStats:    &SideFlashMetrics{},
+				RoundPhases:   &SideRoundPhases{},
+				ZoneDeaths:    map[string]int{},
+				ZoneUntraded:  map[string]int{},
 			}
 			playersMap[pl.SteamID64] = acc
-		} else if acc.Name == "" && strings.TrimSpace(pl.Name) != "" {
-			acc.Name = strings.TrimSpace(pl.Name)
+		} else {
+			if acc.Name == "" && strings.TrimSpace(pl.Name) != "" {
+				acc.Name = strings.TrimSpace(pl.Name)
+			}
+			if acc.BodyHitGroups == nil {
+				acc.BodyHitGroups = &SideBodyHitGroups{}
+			}
+			if acc.FlashStats == nil {
+				acc.FlashStats = &SideFlashMetrics{}
+			}
+			if acc.RoundPhases == nil {
+				acc.RoundPhases = &SideRoundPhases{}
+			}
 		}
 		return acc
 	}
@@ -235,6 +404,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			return
 		}
 		roundNum++
+		roundLiveStartTick = gs.IngameTick()
 		openingRecorded = false
 		roundTeam = map[uint64]common.Team{}
 
@@ -331,16 +501,56 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		}
 		if att := getPlayer(e.Attacker); att != nil {
 			att.DamageDealt += dmg
-			att.HitsTotal++
-			switch e.HitGroup {
-			case events.HitGroupHead:
-				att.HeadHits++
-			case events.HitGroupLeftLeg, events.HitGroupRightLeg:
-				att.LegHits++
+			if IsFirearmWeapon(e.Weapon) && dmg > 0 {
+				att.HitsTotal++
+				switch e.HitGroup {
+				case events.HitGroupHead:
+					att.HeadHits++
+				case events.HitGroupLeftLeg, events.HitGroupRightLeg:
+					att.LegHits++
+				}
+				RecordBodyHit(&att.BodyHitGroups.All, e.HitGroup, dmg)
+				if e.Attacker.Team == common.TeamCounterTerrorists {
+					RecordBodyHit(&att.BodyHitGroups.CT, e.HitGroup, dmg)
+				} else if e.Attacker.Team == common.TeamTerrorists {
+					RecordBodyHit(&att.BodyHitGroups.TR, e.HitGroup, dmg)
+				}
 			}
 		}
 		if vic := getPlayer(e.Player); vic != nil {
 			vic.DamageTaken += dmg
+		}
+	})
+
+	p.RegisterEventHandler(func(e events.PlayerFlashed) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() || roundNum == 0 {
+			return
+		}
+		if e.Attacker == nil || e.Player == nil || !e.Player.IsAlive() {
+			return
+		}
+		if e.Attacker.SteamID64 != 0 && e.Attacker.SteamID64 == e.Player.SteamID64 {
+			return
+		}
+		att := getPlayer(e.Attacker)
+		if att == nil {
+			return
+		}
+		if e.Attacker.Team != e.Player.Team {
+			att.FlashStats.All.EnemiesFlashed++
+			if e.Attacker.Team == common.TeamCounterTerrorists {
+				att.FlashStats.CT.EnemiesFlashed++
+			} else if e.Attacker.Team == common.TeamTerrorists {
+				att.FlashStats.TR.EnemiesFlashed++
+			}
+		} else {
+			att.FlashStats.All.TeamFlashed++
+			if e.Attacker.Team == common.TeamCounterTerrorists {
+				att.FlashStats.CT.TeamFlashed++
+			} else if e.Attacker.Team == common.TeamTerrorists {
+				att.FlashStats.TR.TeamFlashed++
+			}
 		}
 	})
 
@@ -354,6 +564,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if tr <= 0 {
 			tr = 64
 		}
+		elapsedSec := float64(tick-roundLiveStartTick) / tr
+		if elapsedSec < 0 {
+			elapsedSec = 0
+		}
+		phase := ClassifyRoundPhase(elapsedSec)
 		tradeWindow := int(tr * 4)
 
 		killer := getPlayer(e.Killer)
@@ -366,10 +581,13 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				if e.IsHeadshot {
 					killer.Headshots++
 				}
+				RecordRoundPhaseEvent(&killer.RoundPhases.All, phase, true)
 				if e.Killer.Team == common.TeamCounterTerrorists {
 					killer.CTKills++
+					RecordRoundPhaseEvent(&killer.RoundPhases.CT, phase, true)
 				} else if e.Killer.Team == common.TeamTerrorists {
 					killer.TRKills++
+					RecordRoundPhaseEvent(&killer.RoundPhases.TR, phase, true)
 				}
 			}
 		}
@@ -379,6 +597,14 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				assister.CTAssists++
 			} else if e.Assister.Team == common.TeamTerrorists {
 				assister.TRAssists++
+			}
+			if e.AssistedFlash {
+				assister.FlashStats.All.FlashAssists++
+				if e.Assister.Team == common.TeamCounterTerrorists {
+					assister.FlashStats.CT.FlashAssists++
+				} else if e.Assister.Team == common.TeamTerrorists {
+					assister.FlashStats.TR.FlashAssists++
+				}
 			}
 		}
 
@@ -395,14 +621,17 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 
 		if e.Victim != nil && victim != nil {
 			victim.Deaths++
+			RecordRoundPhaseEvent(&victim.RoundPhases.All, phase, false)
 			zone := strings.TrimSpace(e.Victim.LastPlaceName())
 			if zone != "" {
 				victim.ZoneDeaths[zone]++
 			}
 			if e.Victim.Team == common.TeamCounterTerrorists {
 				victim.CTDeaths++
+				RecordRoundPhaseEvent(&victim.RoundPhases.CT, phase, false)
 			} else if e.Victim.Team == common.TeamTerrorists {
 				victim.TRDeaths++
+				RecordRoundPhaseEvent(&victim.RoundPhases.TR, phase, false)
 			}
 
 			// Utilitárias carregadas na morte.
