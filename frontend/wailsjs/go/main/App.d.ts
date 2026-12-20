@@ -11,6 +11,8 @@ export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
 
 export function GetMatchDetail(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.CoachMatchDetail>;
 
+export function GetPlayerRolePrefs(arg1:string):Promise<store.PlayerRolePrefs>;
+
 export function GetPreferredPlayer():Promise<store.PreferredPlayer>;
 
 export function ImportDemoDirectory(arg1:string):Promise<store.BatchIngestResult>;
@@ -34,5 +36,7 @@ export function SelectDemoDirectory():Promise<string>;
 export function SelectDemoFile():Promise<string>;
 
 export function SetDatabasePath(arg1:string):Promise<store.DatabaseStatus>;
+
+export function SetIsIGL(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetPreferredPlayer(arg1:string,arg2:string):Promise<void>;

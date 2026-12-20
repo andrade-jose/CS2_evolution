@@ -4,7 +4,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Compass,
   Crosshair,
+  Crown,
   Database,
   ExternalLink,
   FilePlus2,
@@ -15,12 +17,15 @@ import {
   PlayCircle,
   RefreshCw,
   Swords,
+  Target,
   UserCheck,
+  Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/CoachCards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MapSchematic } from "./components/MapSchematic";
+import { RoleProfileCard } from "./components/RoleProfileCard";
 import { Sidebar } from "./components/Sidebar";
 import { TacticsView } from "./components/TacticsView";
 import {
@@ -36,6 +41,7 @@ import {
   fetchDatabaseStatus,
   fetchMatchDetail,
   formatBridgeError,
+  getPlayerRolePrefs,
   getPreferredPlayer,
   importDemoDirectory,
   importDemoFile,
@@ -44,6 +50,7 @@ import {
   scanDemosInDirectory,
   selectDemoDirectory,
   selectDemoFile,
+  setIsIGL,
   setPreferredPlayer,
 } from "./lib/bridge";
 import type {
@@ -53,6 +60,7 @@ import type {
   CoachTone,
   DatabaseStatus,
   DemoFileEntry,
+  PlayerRole,
   SideFilter,
 } from "./types/coach";
 
@@ -94,6 +102,47 @@ const VIDEO_THEMES = [
   "Trocas & Abertura",
   "Utilitários & Economia",
 ];
+
+const ROLE_TRACKS: PlayerRole[] = ["AWPer", "Rifler", "Suporte"];
+
+const ROLE_TRACK_META: Record<
+  PlayerRole,
+  {
+    subtitle: string;
+    drills: string[];
+  }
+> = {
+  AWPer: {
+    subtitle: "Posicionamento seguro, conversão de primeiro tiro e disciplina econômica.",
+    drills: [
+      "10 min de aquecimento focado em ângulos de abertura e reposicionamento imediato após o primeiro disparo.",
+      "Defina sempre 1 rota de recuo antes de segurar um pixel — evite trocas prolongadas em curta distância.",
+      "Combine com o time quando salvar a AWP e não force compras que atrasem o ciclo do rifle longo.",
+    ],
+  },
+  Rifler: {
+    subtitle: "Parada (counter-strafe), altura de mira e agressividade com troca garantida.",
+    drills: [
+      "10 min de DM ou bots priorizando counter-strafe seco + rajadas curtas na altura da cabeça.",
+      "Antes de abrir qualquer ângulo disputado, confirme no radar se um aliado está perto para fazer a troca.",
+      "Pratique limpar 1 ângulo por vez mantendo o crosshair colado na quina de saída.",
+    ],
+  },
+  Suporte: {
+    subtitle: "Utilitárias de impacto, troca rápida e disciplina de economia e kit CT.",
+    drills: [
+      "Separe 2 pop-flashes e 1 smoke padrão do mapa atual para usar antes de entrar em duelo decisivo.",
+      "Jogue em dupla nos avanços e retakes: priorize cegar ou trocar o abate para o companheiro de ponta.",
+      "De CT, valide se o bombsite já tem ao menos 1–2 kits de desarme antes de investir em granadas extras.",
+    ],
+  },
+};
+
+const ROLE_TRACK_ICON: Record<PlayerRole, typeof Target> = {
+  AWPer: Target,
+  Rifler: Compass,
+  Suporte: Users,
+};
 
 const DEMO_SOURCES = [
   {
@@ -182,6 +231,9 @@ export default function App() {
   const [selectedMap, setSelectedMap] = useState("");
   const [selectedSide, setSelectedSide] = useState<SideFilter>("all");
   const [videoTheme, setVideoTheme] = useState("Todos");
+  const [isIgl, setIsIglState] = useState(false);
+  const [roleTrackOverride, setRoleTrackOverride] = useState<PlayerRole | null>(null);
+  const [showAllRoleVideos, setShowAllRoleVideos] = useState(false);
   const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
   const [overview, setOverview] = useState<CoachOverview | null>(null);
   const [detail, setDetail] = useState<CoachMatchDetail | null>(null);
@@ -215,6 +267,9 @@ export default function App() {
         if (pref?.steamId) {
           setSelectedSteamId(pref.steamId);
         }
+        if (typeof pref?.isIgl === "boolean") {
+          setIsIglState(pref.isIgl);
+        }
       })
       .finally(() => {
         if (active) setPrefsReady(true);
@@ -243,6 +298,9 @@ export default function App() {
         if (overviewRes.status === "fulfilled") {
           const data = overviewRes.value;
           setOverview(data);
+          if (typeof data.isIgl === "boolean") {
+            setIsIglState(data.isIgl);
+          }
           if (selectedSteamId && data.needsPlayerSelection) {
             setSelectedSteamId("");
           } else if (!selectedSteamId && data.selectedSteamId) {
@@ -270,16 +328,37 @@ export default function App() {
     };
   }, [prefsReady, selectedSteamId, selectedMap, selectedSide, reloadToken]);
 
+  useEffect(() => {
+    setRoleTrackOverride(null);
+    setShowAllRoleVideos(false);
+  }, [selectedSteamId, selectedSide]);
+
   function handleSelectPlayer(sid: string) {
     setDetail(null);
     setDetailRef(null);
     setSelectedMap("");
     setCompareKeys([]);
+    setRoleTrackOverride(null);
+    setShowAllRoleVideos(false);
     setSelectedSteamId(sid);
     const match = (Array.isArray(overview?.players) ? overview.players : []).find(
       (p) => p.steamId === sid
     );
     void setPreferredPlayer(sid, match?.displayName ?? "");
+    void getPlayerRolePrefs(sid).then((prefs) => {
+      setIsIglState(Boolean(prefs.isIgl));
+    });
+  }
+
+  function handleToggleIsIgl(next: boolean) {
+    const activeSid = overview?.selectedSteamId || selectedSteamId;
+    setIsIglState(next);
+    setOverview((prev) => (prev ? { ...prev, isIgl: next } : prev));
+    void setIsIGL(activeSid, next).catch((err) => {
+      setIsIglState(!next);
+      setOverview((prev) => (prev ? { ...prev, isIgl: !next } : prev));
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
+    });
   }
 
   function handleBackToMatches() {
@@ -449,9 +528,19 @@ export default function App() {
         ? "hud-shell-tr"
         : "";
 
-  const filteredVideos = safeTrainingVideos.filter(
-    (v) => videoTheme === "Todos" || v.theme === videoTheme
-  );
+  const closestRole: PlayerRole = overview?.roleProfile?.closestRole ?? "Rifler";
+  const activeRoleTrack: PlayerRole = roleTrackOverride ?? closestRole;
+  const ActiveRoleIcon = ROLE_TRACK_ICON[activeRoleTrack];
+
+  const filteredVideos = safeTrainingVideos.filter((v) => {
+    const themeOk = videoTheme === "Todos" || v.theme === videoTheme;
+    const roleOk =
+      showAllRoleVideos ||
+      !Array.isArray(v.roles) ||
+      v.roles.length === 0 ||
+      v.roles.includes(activeRoleTrack);
+    return themeOk && roleOk;
+  });
 
   const comparedMatches = safeMatches.filter((m) =>
     compareKeys.includes(matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion))
@@ -812,6 +901,16 @@ export default function App() {
                     <CalloutCard callout={overview.headline} onOpenMatch={openMatch} />
                   )}
 
+                  {overview.roleProfile && (
+                    <RoleProfileCard
+                      profile={overview.roleProfile}
+                      side={selectedSide}
+                      isIgl={isIgl}
+                      onToggleIgl={handleToggleIsIgl}
+                      onOpenTraining={() => handleSelectSection("treino")}
+                    />
+                  )}
+
                   {hud ? (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <div className="hud-panel rounded-lg p-4">
@@ -1046,13 +1145,97 @@ export default function App() {
                     overview.headline && <CalloutCard callout={overview.headline} />
                   )}
 
+                  <section className="hud-panel space-y-3 rounded-lg p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
+                          Trilha por perfil
+                        </div>
+                        <p className="text-xs text-stone-300">
+                          Pré-selecionada conforme sua maior afinidade ({closestRole}). Você pode alternar manualmente.
+                        </p>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Selecionar trilha de treino por perfil"
+                        className="inline-flex flex-wrap items-center gap-1 rounded-md border border-stone-700/80 bg-[#121110] p-1"
+                      >
+                        {ROLE_TRACKS.map((role) => {
+                          const active = activeRoleTrack === role;
+                          const isClosest = role === closestRole;
+                          const Icon = ROLE_TRACK_ICON[role];
+                          return (
+                            <button
+                              key={role}
+                              type="button"
+                              onClick={() => {
+                                setRoleTrackOverride(role);
+                                setShowAllRoleVideos(false);
+                              }}
+                              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                active
+                                  ? "bg-[#e5a93c]/20 text-[#f2c46d] ring-1 ring-[#e5a93c]/45"
+                                  : "text-stone-400 hover:text-stone-200"
+                              }`}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                              {role}
+                              {isClosest && (
+                                <span className="rounded bg-[#c8a97e]/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.05em] text-[#e6cfab]">
+                                  Seu perfil
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="rounded-md border border-stone-800/90 bg-[#121110]/75 p-3">
+                      <div className="flex items-center gap-2 text-sm font-bold text-stone-100">
+                        <ActiveRoleIcon className="h-4 w-4 text-[#e5a93c]" />
+                        <span>Trilha {activeRoleTrack}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-stone-400">
+                        {ROLE_TRACK_META[activeRoleTrack].subtitle}
+                      </p>
+                      <ul className="mt-2.5 space-y-1.5 text-xs text-stone-200">
+                        {ROLE_TRACK_META[activeRoleTrack].drills.map((drill, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#e5a93c]" />
+                            <span>{drill}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {isIgl && (
+                        <div className="mt-3 flex items-start gap-2 rounded border border-[#c8a97e]/35 bg-[#c8a97e]/10 px-2.5 py-2 text-[11px] text-[#e6cfab]">
+                          <Crown className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            <strong>Complemento IGL / Capitão:</strong> confirme economia e plano do próximo round nos primeiros 10s do freeze time sem abrir mão da sua trilha {activeRoleTrack}.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+
                   <section className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2 className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-[0.08em] text-stone-200">
                         <PlayCircle className="h-4 w-4 text-[#e5a93c]" />
                         Vídeos curados no YouTube
                       </h2>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAllRoleVideos((v) => !v)}
+                          className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            showAllRoleVideos
+                              ? "border-[#e5a93c]/55 bg-[#e5a93c]/15 text-[#f2c46d]"
+                              : "border-stone-700/80 bg-[#121110] text-stone-400 hover:text-stone-200"
+                          }`}
+                        >
+                          {showAllRoleVideos ? "Todos os perfis" : `Filtrando: ${activeRoleTrack}`}
+                        </button>
                         {VIDEO_THEMES.map((theme) => {
                           const active = videoTheme === theme;
                           return (
@@ -1073,6 +1256,23 @@ export default function App() {
                       </div>
                     </div>
 
+                    {filteredVideos.length === 0 ? (
+                      <div className="hud-panel rounded-lg p-5 text-center text-xs text-stone-400">
+                        Nenhum vídeo encontrado para a combinação{" "}
+                        <strong className="text-stone-200">{activeRoleTrack}</strong> +{" "}
+                        <strong className="text-stone-200">{videoTheme}</strong>.{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAllRoleVideos(true);
+                            setVideoTheme("Todos");
+                          }}
+                          className="font-semibold text-[#f2c46d] hover:underline"
+                        >
+                          Mostrar todos os vídeos
+                        </button>
+                      </div>
+                    ) : (
                     <div className="grid gap-3 md:grid-cols-2">
                       {filteredVideos.map((v) => (
                         <div
@@ -1121,6 +1321,7 @@ export default function App() {
                         </div>
                       ))}
                     </div>
+                    )}
                   </section>
                 </div>
               )}

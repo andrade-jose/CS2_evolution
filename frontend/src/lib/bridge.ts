@@ -6,6 +6,7 @@ import type {
   DemoFileEntry,
   DemoInspection,
   IngestResult,
+  PlayerRolePrefs,
   PreferredPlayer,
   SideFilter,
   Tactic,
@@ -17,6 +18,8 @@ interface WailsAppBindings {
   SetDatabasePath: (path: string) => Promise<DatabaseStatus>;
   GetPreferredPlayer: () => Promise<PreferredPlayer>;
   SetPreferredPlayer: (steamID: string, displayName: string) => Promise<void>;
+  GetPlayerRolePrefs: (steamID: string) => Promise<PlayerRolePrefs>;
+  SetIsIGL: (steamID: string, isIGL: boolean) => Promise<void>;
   ListTactics: (
     mapFilter: string,
     sideFilter: string,
@@ -237,6 +240,30 @@ export async function setPreferredPlayer(
   } catch {
     // Silencia falha de persistência de preferência para não interromper a UI.
   }
+}
+
+export async function getPlayerRolePrefs(
+  steamId: string
+): Promise<PlayerRolePrefs> {
+  const app = getWailsApp();
+  if (!app?.GetPlayerRolePrefs) {
+    return { steamId, isIgl: false };
+  }
+  try {
+    const res = await app.GetPlayerRolePrefs(steamId);
+    return {
+      steamId: res?.steamId ?? steamId,
+      isIgl: Boolean(res?.isIgl),
+    };
+  } catch {
+    return { steamId, isIgl: false };
+  }
+}
+
+export async function setIsIGL(steamId: string, isIgl: boolean): Promise<void> {
+  const app = getWailsApp();
+  if (!app?.SetIsIGL) return;
+  await app.SetIsIGL(steamId, isIgl);
 }
 
 export async function listTactics(

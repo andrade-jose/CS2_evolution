@@ -51,6 +51,16 @@ func (a *App) SetPreferredPlayer(steamID string, displayName string) error {
 	return store.SetPreferredPlayer(a.dbPath, steamID, displayName)
 }
 
+// GetPlayerRolePrefs lê as preferências manuais complementares (ex.: IGL / Capitão).
+func (a *App) GetPlayerRolePrefs(steamID string) (store.PlayerRolePrefs, error) {
+	return store.GetPlayerRolePrefs(a.dbPath, steamID)
+}
+
+// SetIsIGL persiste a flag complementar de IGL / Capitão para o jogador informado.
+func (a *App) SetIsIGL(steamID string, isIGL bool) error {
+	return store.SetIsIGL(a.dbPath, steamID, isIGL)
+}
+
 // GetCoachOverview entrega o painel completo de treinador para o jogador/mapa/lado escolhido.
 func (a *App) GetCoachOverview(selectedSteamID string, mapName string, sideFilter string) (store.CoachOverview, error) {
 	return store.GetCoachOverview(a.dbPath, selectedSteamID, mapName, sideFilter)

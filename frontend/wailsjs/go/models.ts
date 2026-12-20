@@ -367,6 +367,7 @@ export namespace store {
 	    practicalFocus: string;
 	    whenToApply: string;
 	    ruleId: string;
+	    roles: string[];
 	    matched: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -384,6 +385,7 @@ export namespace store {
 	        this.practicalFocus = source["practicalFocus"];
 	        this.whenToApply = source["whenToApply"];
 	        this.ruleId = source["ruleId"];
+	        this.roles = source["roles"];
 	        this.matched = source["matched"];
 	    }
 	}
@@ -539,6 +541,30 @@ export namespace store {
 	        this.kitCtTone = source["kitCtTone"];
 	    }
 	}
+	export class RoleAffinity {
+	    closestRole: string;
+	    awperPct: number;
+	    riflerPct: number;
+	    supportPct: number;
+	    summary: string;
+	    side: string;
+	    hasData: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RoleAffinity(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.closestRole = source["closestRole"];
+	        this.awperPct = source["awperPct"];
+	        this.riflerPct = source["riflerPct"];
+	        this.supportPct = source["supportPct"];
+	        this.summary = source["summary"];
+	        this.side = source["side"];
+	        this.hasData = source["hasData"];
+	    }
+	}
 	export class PlayerIdentity {
 	    steamId: string;
 	    displayName: string;
@@ -566,6 +592,8 @@ export namespace store {
 	    selectedSide: string;
 	    needsPlayerSelection: boolean;
 	    hasMatches: boolean;
+	    roleProfile?: RoleAffinity;
+	    isIgl: boolean;
 	    headline?: CoachCallout;
 	    hudSummary?: HudSummary;
 	    combatSummary?: CombatSummary;
@@ -599,6 +627,8 @@ export namespace store {
 	        this.selectedSide = source["selectedSide"];
 	        this.needsPlayerSelection = source["needsPlayerSelection"];
 	        this.hasMatches = source["hasMatches"];
+	        this.roleProfile = this.convertValues(source["roleProfile"], RoleAffinity);
+	        this.isIgl = source["isIgl"];
 	        this.headline = this.convertValues(source["headline"], CoachCallout);
 	        this.hudSummary = this.convertValues(source["hudSummary"], HudSummary);
 	        this.combatSummary = this.convertValues(source["combatSummary"], CombatSummary);
@@ -665,9 +695,24 @@ export namespace store {
 	
 	
 	
+	export class PlayerRolePrefs {
+	    steamId: string;
+	    isIgl: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PlayerRolePrefs(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.isIgl = source["isIgl"];
+	    }
+	}
 	export class PreferredPlayer {
 	    steamId: string;
 	    name?: string;
+	    isIgl: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PreferredPlayer(source);
@@ -677,8 +722,10 @@ export namespace store {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.steamId = source["steamId"];
 	        this.name = source["name"];
+	        this.isIgl = source["isIgl"];
 	    }
 	}
+	
 	
 	export class Tactic {
 	    id: number;

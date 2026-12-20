@@ -48,6 +48,23 @@ export type CoachTone = "priority" | "attention" | "ok" | "neutral";
 
 export type SideFilter = "all" | "ct" | "tr";
 
+export type PlayerRole = "AWPer" | "Rifler" | "Suporte";
+
+export interface RoleAffinity {
+  closestRole: PlayerRole;
+  awperPct: number;
+  riflerPct: number;
+  supportPct: number;
+  summary: string;
+  side: SideFilter;
+  hasData: boolean;
+}
+
+export interface PlayerRolePrefs {
+  steamId: string;
+  isIgl: boolean;
+}
+
 export interface DatabaseStatus {
   path: string;
   dataDir?: string;
@@ -87,6 +104,7 @@ export interface PlayerIdentity {
 export interface PreferredPlayer {
   steamId: string;
   name?: string;
+  isIgl?: boolean;
 }
 
 export interface CoachKpi {
@@ -245,6 +263,7 @@ export interface TrainingVideo {
   practicalFocus: string;
   whenToApply: string;
   ruleId: string;
+  roles?: PlayerRole[];
   matched: boolean;
 }
 
@@ -257,6 +276,8 @@ export interface CoachOverview {
   selectedSide: SideFilter;
   needsPlayerSelection: boolean;
   hasMatches: boolean;
+  roleProfile?: RoleAffinity;
+  isIgl?: boolean;
   headline?: CoachCallout;
   hudSummary?: HudSummary;
   combatSummary?: CombatSummary;

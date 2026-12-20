@@ -18,6 +18,10 @@ export function GetMatchDetail(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetMatchDetail'](arg1, arg2, arg3, arg4);
 }
 
+export function GetPlayerRolePrefs(arg1) {
+  return window['go']['main']['App']['GetPlayerRolePrefs'](arg1);
+}
+
 export function GetPreferredPlayer() {
   return window['go']['main']['App']['GetPreferredPlayer']();
 }
@@ -64,6 +68,10 @@ export function SelectDemoFile() {
 
 export function SetDatabasePath(arg1) {
   return window['go']['main']['App']['SetDatabasePath'](arg1);
+}
+
+export function SetIsIGL(arg1, arg2) {
+  return window['go']['main']['App']['SetIsIGL'](arg1, arg2);
 }
 
 export function SetPreferredPlayer(arg1, arg2) {
