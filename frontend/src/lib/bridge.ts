@@ -1,15 +1,20 @@
 import type {
+  BatchIngestResult,
   CoachMatchDetail,
   CoachOverview,
   DatabaseStatus,
   DemoFileEntry,
   DemoInspection,
+  IngestResult,
+  PreferredPlayer,
   SideFilter,
 } from "../types/coach";
 
 interface WailsAppBindings {
   GetDatabaseStatus: () => Promise<DatabaseStatus>;
   SetDatabasePath: (path: string) => Promise<DatabaseStatus>;
+  GetPreferredPlayer: () => Promise<PreferredPlayer>;
+  SetPreferredPlayer: (steamID: string, displayName: string) => Promise<void>;
   GetCoachOverview: (
     selectedSteamID: string,
     mapName: string,
@@ -22,7 +27,10 @@ interface WailsAppBindings {
     sideFilter: SideFilter
   ) => Promise<CoachMatchDetail>;
   OpenExternalURL: (url: string) => Promise<void>;
+  OpenDataDir: () => Promise<void>;
   InspectDemoPath: (path: string) => Promise<DemoInspection>;
+  ImportDemoFile: (path: string) => Promise<IngestResult>;
+  ImportDemoDirectory: (dirPath: string) => Promise<BatchIngestResult>;
   SelectDemoFile: () => Promise<string>;
   SelectDemoDirectory: () => Promise<string>;
   ScanDemosInDirectory: (dirPath: string) => Promise<DemoFileEntry[]>;
@@ -76,7 +84,7 @@ export function formatBridgeError(err: unknown): string {
     const msg = (err as { message?: unknown }).message;
     if (typeof msg === "string" && msg.trim()) return msg.trim();
   }
-  return "Falha inesperada ao ler o banco SQLite local.";
+  return "Falha inesperada ao acessar os dados locais do app.";
 }
 
 export async function fetchDatabaseStatus(): Promise<DatabaseStatus> {
@@ -86,7 +94,7 @@ export async function fetchDatabaseStatus(): Promise<DatabaseStatus> {
       return await app.GetDatabaseStatus();
     } catch (err) {
       return {
-        path: ".cs2_agent/history.db",
+        path: "",
         exists: false,
         matchesCount: 0,
         playersCount: 0,
@@ -95,11 +103,12 @@ export async function fetchDatabaseStatus(): Promise<DatabaseStatus> {
     }
   }
   return {
-    path: ".cs2_agent/history.db",
+    path: "",
+    dataDir: "%APPDATA%\\CS2Evolution",
     exists: false,
     matchesCount: 0,
     playersCount: 0,
-    error: "Executando fora do Wails (preview de UI).",
+    error: "Executando fora do app desktop (preview de UI).",
   };
 }
 
@@ -139,6 +148,14 @@ export async function openExternalUrl(url: string): Promise<void> {
   window.open(trimmed, "_blank", "noopener,noreferrer");
 }
 
+export async function openDataDir(): Promise<void> {
+  const app = getWailsApp();
+  if (!app?.OpenDataDir) {
+    throw new Error("Abrir pasta de dados disponível apenas dentro do app desktop (Wails).");
+  }
+  await app.OpenDataDir();
+}
+
 export async function selectDemoFile(): Promise<string> {
   const app = getWailsApp();
   if (!app?.SelectDemoFile) {
@@ -166,7 +183,49 @@ export async function scanDemosInDirectory(dirPath: string): Promise<DemoFileEnt
 export async function inspectDemoPath(path: string): Promise<DemoInspection> {
   const app = getWailsApp();
   if (!app?.InspectDemoPath) {
-    throw new Error("Inspeção de arquivo .dem disponível apenas dentro do app desktop (Wails).");
+    throw new Error("Inspeção de demo disponível apenas dentro do app desktop (Wails).");
   }
   return app.InspectDemoPath(path);
+}
+
+export async function importDemoFile(path: string): Promise<IngestResult> {
+  const app = getWailsApp();
+  if (!app?.ImportDemoFile) {
+    throw new Error("Importação nativa disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.ImportDemoFile(path);
+}
+
+export async function importDemoDirectory(dirPath: string): Promise<BatchIngestResult> {
+  const app = getWailsApp();
+  if (!app?.ImportDemoDirectory) {
+    throw new Error("Importação de pasta disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.ImportDemoDirectory(dirPath);
+}
+
+export async function getPreferredPlayer(): Promise<PreferredPlayer> {
+  const app = getWailsApp();
+  if (!app?.GetPreferredPlayer) {
+    return { steamId: "" };
+  }
+  try {
+    const res = await app.GetPreferredPlayer();
+    return res ?? { steamId: "" };
+  } catch {
+    return { steamId: "" };
+  }
+}
+
+export async function setPreferredPlayer(
+  steamId: string,
+  displayName: string
+): Promise<void> {
+  const app = getWailsApp();
+  if (!app?.SetPreferredPlayer) return;
+  try {
+    await app.SetPreferredPlayer(steamId, displayName);
+  } catch {
+    // Silencia falha de persistência de preferência para não interromper a UI.
+  }
 }

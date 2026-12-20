@@ -14,8 +14,24 @@ export function GetMatchDetail(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetMatchDetail'](arg1, arg2, arg3, arg4);
 }
 
+export function GetPreferredPlayer() {
+  return window['go']['main']['App']['GetPreferredPlayer']();
+}
+
+export function ImportDemoDirectory(arg1) {
+  return window['go']['main']['App']['ImportDemoDirectory'](arg1);
+}
+
+export function ImportDemoFile(arg1) {
+  return window['go']['main']['App']['ImportDemoFile'](arg1);
+}
+
 export function InspectDemoPath(arg1) {
   return window['go']['main']['App']['InspectDemoPath'](arg1);
+}
+
+export function OpenDataDir() {
+  return window['go']['main']['App']['OpenDataDir']();
 }
 
 export function OpenExternalURL(arg1) {
@@ -36,4 +52,8 @@ export function SelectDemoFile() {
 
 export function SetDatabasePath(arg1) {
   return window['go']['main']['App']['SetDatabasePath'](arg1);
+}
+
+export function SetPreferredPlayer(arg1, arg2) {
+  return window['go']['main']['App']['SetPreferredPlayer'](arg1, arg2);
 }

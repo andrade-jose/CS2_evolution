@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os/exec"
+	"runtime"
 	"strings"
 
 	"cs2evolution/internal/parser"
@@ -13,27 +15,40 @@ import (
 
 // App expõe os bindings Wails para o frontend React/TypeScript.
 type App struct {
-	ctx    context.Context
-	dbPath string
+	ctx     context.Context
+	dataDir string
+	dbPath  string
 }
 
 func NewApp() *App {
-	return &App{dbPath: ""}
+	return &App{}
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	// Inicializa automaticamente %APPDATA%\CS2Evolution\parsed\ e history.db.
+	_, _, _, _ = store.EnsureDataLayout(a.dataDir)
 }
 
-// GetDatabaseStatus retorna o status do SQLite local (history.db).
+// GetDatabaseStatus inicializa (se necessário) e retorna o status do SQLite oficial.
 func (a *App) GetDatabaseStatus() store.DatabaseStatus {
 	return store.GetDatabaseStatus(a.dbPath)
 }
 
-// SetDatabasePath permite apontar para outro arquivo history.db (vazio volta para resolução automática).
+// SetDatabasePath permite apontar para outro arquivo history.db (vazio usa o diretório oficial).
 func (a *App) SetDatabasePath(path string) store.DatabaseStatus {
 	a.dbPath = strings.TrimSpace(path)
 	return store.GetDatabaseStatus(a.dbPath)
+}
+
+// GetPreferredPlayer lê o jogador preferido persistido no SQLite (app_settings).
+func (a *App) GetPreferredPlayer() (store.PreferredPlayer, error) {
+	return store.GetPreferredPlayer(a.dbPath)
+}
+
+// SetPreferredPlayer salva ou limpa o jogador preferido no SQLite (app_settings).
+func (a *App) SetPreferredPlayer(steamID string, displayName string) error {
+	return store.SetPreferredPlayer(a.dbPath, steamID, displayName)
 }
 
 // GetCoachOverview entrega o painel completo de treinador para o jogador/mapa/lado escolhido.
@@ -59,25 +74,53 @@ func (a *App) OpenExternalURL(rawURL string) error {
 	return nil
 }
 
-// InspectDemoPath valida e calcula SHA-256 de uma demo .dem (ponto de entrada para demoinfocs-golang).
+// OpenDataDir abre a pasta oficial de dados (%APPDATA%\CS2Evolution\) no explorador do sistema.
+func (a *App) OpenDataDir() error {
+	dataDir, _, _, err := store.EnsureDataLayout(a.dataDir)
+	if err != nil {
+		return err
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer", dataDir)
+	case "darwin":
+		cmd = exec.Command("open", dataDir)
+	default:
+		cmd = exec.Command("xdg-open", dataDir)
+	}
+	return cmd.Start()
+}
+
+// InspectDemoPath valida e calcula SHA-256 de uma demo (.dem, .bz2, .gz, .zip).
 func (a *App) InspectDemoPath(path string) (parser.DemoInspection, error) {
 	return parser.InspectDemoFile(path)
 }
 
-// SelectDemoFile abre o diálogo nativo do sistema para escolher um arquivo .dem.
+// ImportDemoFile descompacta (se necessário), faz o parse nativo em Go e indexa no histórico oficial.
+func (a *App) ImportDemoFile(path string) (store.IngestResult, error) {
+	return store.IngestDemoFile(a.dataDir, path)
+}
+
+// ImportDemoDirectory importa todos os arquivos .dem/.bz2/.gz/.zip encontrados em uma pasta local.
+func (a *App) ImportDemoDirectory(dirPath string) (store.BatchIngestResult, error) {
+	return store.IngestDemoDirectory(a.dataDir, dirPath)
+}
+
+// SelectDemoFile abre o diálogo nativo do sistema para escolher uma demo (.dem, .bz2, .gz, .zip).
 func (a *App) SelectDemoFile() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("contexto Wails indisponível")
 	}
 	return wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Selecionar demo de CS2 (.dem)",
+		Title: "Selecionar demo de CS2",
 		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "Demos de CS2 (*.dem)", Pattern: "*.dem"},
+			{DisplayName: "Demos de CS2 (*.dem, *.bz2, *.gz, *.zip)", Pattern: "*.dem;*.bz2;*.gz;*.zip"},
 		},
 	})
 }
 
-// SelectDemoDirectory abre o diálogo nativo para escolher uma pasta com demos .dem.
+// SelectDemoDirectory abre o diálogo nativo para escolher uma pasta com demos de CS2.
 func (a *App) SelectDemoDirectory() (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("contexto Wails indisponível")
@@ -87,7 +130,7 @@ func (a *App) SelectDemoDirectory() (string, error) {
 	})
 }
 
-// ScanDemosInDirectory varre uma pasta local e retorna os arquivos .dem encontrados.
+// ScanDemosInDirectory varre uma pasta local e retorna os arquivos de demo suportados encontrados.
 func (a *App) ScanDemosInDirectory(dirPath string) ([]parser.DemoFileEntry, error) {
 	return parser.ScanDemoDirectory(dirPath, 3)
 }

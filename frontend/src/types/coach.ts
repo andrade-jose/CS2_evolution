@@ -12,11 +12,31 @@ export type SideFilter = "all" | "ct" | "tr";
 
 export interface DatabaseStatus {
   path: string;
+  dataDir?: string;
   exists: boolean;
   matchesCount: number;
   playersCount: number;
   error?: string;
-  triedPaths?: string[];
+}
+
+export interface IngestResult {
+  demoSha256: string;
+  fileName: string;
+  mapName: string;
+  playersIndexed: number;
+  skipped: boolean;
+  jsonPath: string;
+  note: string;
+  error?: string;
+}
+
+export interface BatchIngestResult {
+  processed: number;
+  imported: number;
+  skipped: number;
+  failed: number;
+  results: IngestResult[];
+  errors?: string[];
 }
 
 export interface PlayerIdentity {
@@ -24,6 +44,11 @@ export interface PlayerIdentity {
   displayName: string;
   matchesCount: number;
   maps: string[];
+}
+
+export interface PreferredPlayer {
+  steamId: string;
+  name?: string;
 }
 
 export interface CoachKpi {

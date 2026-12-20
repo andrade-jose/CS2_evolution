@@ -51,6 +51,72 @@ export namespace parser {
 
 export namespace store {
 	
+	export class IngestResult {
+	    demoSha256: string;
+	    fileName: string;
+	    mapName: string;
+	    playersIndexed: number;
+	    skipped: boolean;
+	    jsonPath: string;
+	    note: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IngestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.demoSha256 = source["demoSha256"];
+	        this.fileName = source["fileName"];
+	        this.mapName = source["mapName"];
+	        this.playersIndexed = source["playersIndexed"];
+	        this.skipped = source["skipped"];
+	        this.jsonPath = source["jsonPath"];
+	        this.note = source["note"];
+	        this.error = source["error"];
+	    }
+	}
+	export class BatchIngestResult {
+	    processed: number;
+	    imported: number;
+	    skipped: number;
+	    failed: number;
+	    results: IngestResult[];
+	    errors?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new BatchIngestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.processed = source["processed"];
+	        this.imported = source["imported"];
+	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
+	        this.results = this.convertValues(source["results"], IngestResult);
+	        this.errors = source["errors"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CoachBarItem {
 	    label: string;
 	    ratio: number;
@@ -575,11 +641,11 @@ export namespace store {
 	
 	export class DatabaseStatus {
 	    path: string;
+	    dataDir?: string;
 	    exists: boolean;
 	    matchesCount: number;
 	    playersCount: number;
 	    error?: string;
-	    triedPaths?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new DatabaseStatus(source);
@@ -588,16 +654,31 @@ export namespace store {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
+	        this.dataDir = source["dataDir"];
 	        this.exists = source["exists"];
 	        this.matchesCount = source["matchesCount"];
 	        this.playersCount = source["playersCount"];
 	        this.error = source["error"];
-	        this.triedPaths = source["triedPaths"];
 	    }
 	}
 	
 	
 	
+	
+	export class PreferredPlayer {
+	    steamId: string;
+	    name?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PreferredPlayer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.steamId = source["steamId"];
+	        this.name = source["name"];
+	    }
+	}
 	
 	
 	

@@ -1,13 +1,17 @@
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Crosshair,
   Database,
   ExternalLink,
-  FileSearch,
+  FilePlus2,
   Flame,
-  FolderSearch,
+  FolderOpen,
+  FolderPlus,
+  Loader2,
   PlayCircle,
   RefreshCw,
   Swords,
@@ -15,6 +19,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/CoachCards";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MapSchematic } from "./components/MapSchematic";
 import { Sidebar } from "./components/Sidebar";
 import {
@@ -30,11 +35,15 @@ import {
   fetchDatabaseStatus,
   fetchMatchDetail,
   formatBridgeError,
-  inspectDemoPath,
+  getPreferredPlayer,
+  importDemoDirectory,
+  importDemoFile,
+  openDataDir,
   openExternalUrl,
   scanDemosInDirectory,
   selectDemoDirectory,
   selectDemoFile,
+  setPreferredPlayer,
 } from "./lib/bridge";
 import type {
   CoachMatchDetail,
@@ -43,7 +52,6 @@ import type {
   CoachTone,
   DatabaseStatus,
   DemoFileEntry,
-  DemoInspection,
   SideFilter,
 } from "./types/coach";
 
@@ -99,10 +107,77 @@ function matchKey(sha: string, sid: string, ruleset: string): string {
   return `${sha}::${sid}::${ruleset}`;
 }
 
+function WhereToFindDemos() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-stone-800/90 bg-[#151412]/90 text-left">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between px-3.5 py-2 text-xs font-semibold text-stone-300 transition-colors hover:text-[#e6cfab]"
+      >
+        <span>Onde encontrar suas demos?</span>
+        {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+      </button>
+      {open && (
+        <div className="grid gap-2.5 border-t border-stone-800/90 p-3.5 text-[11px] text-stone-300 md:grid-cols-2">
+          <div className="rounded-md border border-stone-800 bg-[#121110] p-2.5">
+            <div className="mb-1 font-semibold text-[#e6cfab]">CS2 / Steam</div>
+            <p className="text-stone-400">
+              No jogo, baixe o replay em <strong className="text-stone-200">Assistir → Suas Partidas</strong>. Os arquivos ficam em:
+            </p>
+            <code className="mt-1 block break-all rounded bg-[#191715] px-2 py-1 font-mono text-[10px] text-stone-300">
+              ...\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays\
+            </code>
+          </div>
+          <div className="rounded-md border border-stone-800 bg-[#121110] p-2.5">
+            <div className="mb-1 font-semibold text-[#f2c46d]">FACEIT / Leetify</div>
+            <p className="text-stone-400">
+              Baixe o replay pelo site oficial no navegador. Ele geralmente cai em{" "}
+              <strong className="text-stone-200">Downloads</strong> como arquivo compactado (
+              <code className="font-mono text-stone-300">.dem.gz</code>,{" "}
+              <code className="font-mono text-stone-300">.dem.bz2</code> ou{" "}
+              <code className="font-mono text-stone-300">.zip</code>) — importe direto sem descompactar.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ScopeBadge({
+  matchesCount,
+  side,
+  mapName,
+}: {
+  matchesCount: number;
+  side: SideFilter;
+  mapName: string;
+}) {
+  const sideLabel = side === "ct" ? "CT" : side === "tr" ? "TR" : "Geral";
+  const mapLabel = mapName ? mapName : "Todos";
+  return (
+    <div className="tabular-nums inline-flex flex-wrap items-center gap-1.5 rounded-md border border-[#c8a97e]/30 bg-[#121110]/90 px-2.5 py-1 text-[11px] text-stone-300">
+      <span className="font-semibold text-[#e6cfab]">Escopo:</span>
+      <span>{matchesCount} partida(s)</span>
+      <span className="text-stone-600">·</span>
+      <span>
+        Lado: <strong className="text-stone-100">{sideLabel}</strong>
+      </span>
+      <span className="text-stone-600">·</span>
+      <span>
+        Mapa: <strong className="text-stone-100">{mapLabel}</strong>
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [section, setSection] = useState<CoachSectionKey>("inicio");
   const [selectedSteamId, setSelectedSteamId] = useState("");
+  const [prefsReady, setPrefsReady] = useState(false);
   const [selectedMap, setSelectedMap] = useState("");
   const [selectedSide, setSelectedSide] = useState<SideFilter>("all");
   const [videoTheme, setVideoTheme] = useState("Todos");
@@ -118,17 +193,38 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
 
-  // Busca / inspeção de demos locais
-  const [demoNotice, setDemoNotice] = useState<string | null>(null);
-  const [inspectedDemo, setInspectedDemo] = useState<DemoInspection | null>(null);
-  const [scannedDir, setScannedDir] = useState<string>("");
-  const [scannedDemos, setScannedDemos] = useState<DemoFileEntry[]>([]);
+  // Importação nativa e varredura local
   const [demoBusy, setDemoBusy] = useState(false);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<{
+    tone: "ok" | "attention" | "error";
+    text: string;
+  } | null>(null);
+  const [scannedDir, setScannedDir] = useState("");
+  const [scannedDemos, setScannedDemos] = useState<DemoFileEntry[]>([]);
 
   // Comparação lado a lado entre múltiplas partidas
   const [compareKeys, setCompareKeys] = useState<string[]>([]);
 
   useEffect(() => {
+    let active = true;
+    getPreferredPlayer()
+      .then((pref) => {
+        if (!active) return;
+        if (pref?.steamId) {
+          setSelectedSteamId(pref.steamId);
+        }
+      })
+      .finally(() => {
+        if (active) setPrefsReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!prefsReady) return;
     let active = true;
     async function load() {
       setLoading(true);
@@ -146,7 +242,9 @@ export default function App() {
         if (overviewRes.status === "fulfilled") {
           const data = overviewRes.value;
           setOverview(data);
-          if (!selectedSteamId && data.selectedSteamId) {
+          if (selectedSteamId && data.needsPlayerSelection) {
+            setSelectedSteamId("");
+          } else if (!selectedSteamId && data.selectedSteamId) {
             setSelectedSteamId(data.selectedSteamId);
           }
         } else {
@@ -169,7 +267,26 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [selectedSteamId, selectedMap, selectedSide, reloadToken]);
+  }, [prefsReady, selectedSteamId, selectedMap, selectedSide, reloadToken]);
+
+  function handleSelectPlayer(sid: string) {
+    setDetail(null);
+    setDetailRef(null);
+    setSelectedMap("");
+    setCompareKeys([]);
+    setSelectedSteamId(sid);
+    const match = (Array.isArray(overview?.players) ? overview.players : []).find(
+      (p) => p.steamId === sid
+    );
+    void setPreferredPlayer(sid, match?.displayName ?? "");
+  }
+
+  function handleBackToMatches() {
+    setDetail(null);
+    setDetailRef(null);
+    setErrorMessage(null);
+    setSection("partidas");
+  }
 
   useEffect(() => {
     if (!detailRef) return;
@@ -211,53 +328,78 @@ export default function App() {
     try {
       await openExternalUrl(url);
     } catch (err) {
-      setDemoNotice(formatBridgeError(err));
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
     }
   }
 
-  async function handlePickDemoFile() {
-    setDemoBusy(true);
-    setDemoNotice(null);
+  async function handleOpenDataDir() {
     try {
-      const path = await selectDemoFile();
-      if (!path) return;
-      const info = await inspectDemoPath(path);
-      setInspectedDemo(info);
+      await openDataDir();
     } catch (err) {
-      setDemoNotice(formatBridgeError(err));
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
+    }
+  }
+
+  async function handleImportSingleFile(explicitPath?: string) {
+    setDemoBusy(true);
+    setImportNotice(null);
+    setImportProgress("Selecionando arquivo de demo…");
+    try {
+      const path = explicitPath ?? (await selectDemoFile());
+      if (!path) {
+        setImportProgress(null);
+        return;
+      }
+      setImportProgress("Descompactando e analisando demo nativamente em Go…");
+      const res = await importDemoFile(path);
+      setImportNotice({
+        tone: res.skipped ? "attention" : "ok",
+        text: res.note,
+      });
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
     } finally {
+      setImportProgress(null);
       setDemoBusy(false);
     }
   }
 
-  async function handlePickDemoFolder() {
+  async function handleImportFolder() {
     setDemoBusy(true);
-    setDemoNotice(null);
+    setImportNotice(null);
+    setImportProgress("Selecionando pasta com demos…");
     try {
       const dir = await selectDemoDirectory();
-      if (!dir) return;
-      setScannedDir(dir);
-      const list = await scanDemosInDirectory(dir);
-      setScannedDemos(list);
-      if (list.length === 0) {
-        setDemoNotice(`Nenhum arquivo .dem encontrado em '${dir}'.`);
+      if (!dir) {
+        setImportProgress(null);
+        return;
       }
+      setScannedDir(dir);
+      setImportProgress("Buscando e importando demos (.dem, .bz2, .gz, .zip)…");
+      const found = await scanDemosInDirectory(dir);
+      setScannedDemos(found);
+      if (found.length === 0) {
+        setImportNotice({
+          tone: "attention",
+          text: `Nenhum arquivo .dem, .bz2, .gz ou .zip encontrado em '${dir}'.`,
+        });
+        return;
+      }
+      const batch = await importDemoDirectory(dir);
+      let summary = `${batch.imported} importada(s), ${batch.skipped} duplicada(s), ${batch.failed} com erro (de ${batch.processed}).`;
+      if (batch.errors && batch.errors.length > 0) {
+        summary += ` Primeiro erro: ${batch.errors[0]}`;
+      }
+      setImportNotice({
+        tone: batch.failed > 0 ? "attention" : "ok",
+        text: summary,
+      });
+      setReloadToken((n) => n + 1);
     } catch (err) {
-      setDemoNotice(formatBridgeError(err));
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
     } finally {
-      setDemoBusy(false);
-    }
-  }
-
-  async function handleInspectEntry(path: string) {
-    setDemoBusy(true);
-    setDemoNotice(null);
-    try {
-      const info = await inspectDemoPath(path);
-      setInspectedDemo(info);
-    } catch (err) {
-      setDemoNotice(formatBridgeError(err));
-    } finally {
+      setImportProgress(null);
       setDemoBusy(false);
     }
   }
@@ -272,14 +414,32 @@ export default function App() {
 
   const hud = overview?.hudSummary;
   const combat = overview?.combatSummary;
+  const safePlayers = Array.isArray(overview?.players) ? overview.players : [];
+  const safeMaps = Array.isArray(overview?.availableMaps) ? overview.availableMaps : [];
+  const safeMatches = Array.isArray(overview?.matches) ? overview.matches : [];
+  const safeTrainingPlan = Array.isArray(overview?.trainingPlan) ? overview.trainingPlan : [];
+  const safeTrainingVideos = Array.isArray(overview?.trainingVideos) ? overview.trainingVideos : [];
+  const safeCombatHighlights = Array.isArray(overview?.combatHighlights) ? overview.combatHighlights : [];
+  const safeCombatMoments = Array.isArray(combat?.moments) ? combat.moments : [];
+  const safeEconomyHighlights = Array.isArray(overview?.economyHighlights) ? overview.economyHighlights : [];
+  const safeMapComparisons = Array.isArray(overview?.mapComparisons) ? overview.mapComparisons : [];
+  const safePrimaryKpis = Array.isArray(overview?.primaryKpis) ? overview.primaryKpis : [];
+
+  const detailFocusItems = Array.isArray(detail?.focusItems) ? detail.focusItems : [];
+  const detailRecommendations = Array.isArray(detail?.recommendations) ? detail.recommendations : [];
+  const detailSummaryNotes = [
+    ...(Array.isArray(detail?.combatNotes) ? detail.combatNotes : []),
+    ...(Array.isArray(detail?.economyNotes) ? detail.economyNotes : []),
+    ...(Array.isArray(detail?.mapNotes) ? detail.mapNotes : []),
+  ];
+
   const activePlayerReady =
     Boolean(overview?.hasMatches) && !overview?.needsPlayerSelection;
 
-  const sideRatioCt = hud
-    ? hud.ctWinRate + hud.tWinRate > 0
-      ? (hud.ctWinRate / (hud.ctWinRate + hud.tWinRate)) * 100
-      : 50
-    : 50;
+  const ctRateNum = Number.isFinite(hud?.ctWinRate) ? hud!.ctWinRate : 0;
+  const trRateNum = Number.isFinite(hud?.tWinRate) ? hud!.tWinRate : 0;
+  const sideRatioCt =
+    ctRateNum + trRateNum > 0 ? (ctRateNum / (ctRateNum + trRateNum)) * 100 : 50;
 
   const shellClass =
     selectedSide === "ct"
@@ -288,13 +448,20 @@ export default function App() {
         ? "hud-shell-tr"
         : "";
 
-  const filteredVideos = (overview?.trainingVideos ?? []).filter(
+  const filteredVideos = safeTrainingVideos.filter(
     (v) => videoTheme === "Todos" || v.theme === videoTheme
   );
 
-  const comparedMatches = (overview?.matches ?? []).filter((m) =>
+  const comparedMatches = safeMatches.filter((m) =>
     compareKeys.includes(matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion))
   );
+
+  const noticeClass =
+    importNotice?.tone === "ok"
+      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+      : importNotice?.tone === "error"
+        ? "border-red-500/40 bg-red-500/10 text-red-300"
+        : "border-[#e5a93c]/40 bg-[#e5a93c]/10 text-[#f2c46d]";
 
   return (
     <div className={`flex min-h-screen text-stone-100 ${shellClass}`}>
@@ -303,26 +470,25 @@ export default function App() {
         onToggleCollapse={() => setCollapsed((v) => !v)}
         section={section}
         onSelectSection={handleSelectSection}
-        players={overview?.players ?? []}
+        players={safePlayers}
         selectedSteamId={overview?.selectedSteamId || selectedSteamId}
-        onSelectPlayer={(sid) => {
-          setDetail(null);
-          setDetailRef(null);
-          setSelectedMap("");
-          setCompareKeys([]);
-          setSelectedSteamId(sid);
-        }}
-        maps={overview?.availableMaps ?? []}
+        onSelectPlayer={handleSelectPlayer}
+        maps={safeMaps}
         selectedMap={selectedMap}
         onSelectMap={(mp) => {
           setDetail(null);
           setDetailRef(null);
           setSelectedMap(mp);
         }}
+        onOpenDataDir={() => void handleOpenDataDir()}
       />
 
       <main className="min-w-0 flex-1 px-6 py-5 lg:px-8">
         <div className="mx-auto max-w-6xl space-y-5">
+          <ErrorBoundary
+            resetKey={`${section}-${detailRef?.sha ?? ""}-${selectedSteamId}-${selectedMap}-${selectedSide}`}
+            onBackToMatches={handleBackToMatches}
+          >
           {activePlayerReady && overview && (
             <header className="hud-panel flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -366,14 +532,14 @@ export default function App() {
                 </div>
               </div>
               <div className="tabular-nums text-[11px] font-semibold uppercase tracking-[0.1em] text-stone-400">
-                {overview.matches.length} partida(s) no recorte
+                {safeMatches.length} partida(s) no recorte
               </div>
             </header>
           )}
 
           {loading && !overview && (
             <div className="hud-panel rounded-lg p-6 text-sm text-stone-400">
-              Carregando histórico local…
+              Inicializando histórico local…
             </div>
           )}
 
@@ -381,74 +547,108 @@ export default function App() {
             <div className="hud-panel rounded-lg border-[#e5a93c]/45 p-8 text-center">
               <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[#e5a93c]" />
               <h2 className="text-lg font-bold text-stone-100">
-                Não foi possível abrir o histórico local
+                Não foi possível inicializar o histórico local
               </h2>
               <p className="mx-auto mt-1 max-w-xl text-xs text-stone-300">
                 {errorMessage}
               </p>
-              {(dbStatus?.triedPaths?.length || dbStatus?.path) && (
-                <div className="mx-auto mt-4 max-w-xl rounded-md border border-stone-800 bg-[#121110] p-3 text-left text-[11px] text-stone-400">
-                  <div className="mb-1 font-semibold text-stone-300">
-                    Caminho(s) procurado(s):
-                  </div>
-                  <ul className="space-y-0.5 font-mono text-stone-300">
-                    {(dbStatus.triedPaths && dbStatus.triedPaths.length > 0
-                      ? dbStatus.triedPaths
-                      : [dbStatus.path]
-                    ).map((p) => (
-                      <li key={p} className="break-all">
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
+              {dbStatus?.dataDir && (
+                <div className="mx-auto mt-3 max-w-xl rounded-md border border-stone-800 bg-[#121110] px-3 py-2 font-mono text-[11px] text-stone-300">
+                  {dbStatus.dataDir}
                 </div>
               )}
-              <p className="mx-auto mt-4 max-w-xl text-xs text-stone-400">
-                Gere o banco com a CLI da v1 (tag <code className="font-mono text-stone-300">v1.0.0-python</code>) ou defina{" "}
-                <code className="rounded bg-[#121110] px-1 py-0.5 font-mono text-[#e6cfab]">
-                  CS2_AGENT_DB
-                </code>{" "}
-                apontando para seu <code className="font-mono text-stone-300">history.db</code>.
-              </p>
-              <div className="mt-4 flex flex-col items-center gap-3">
-                <code className="inline-block rounded-md border border-stone-700 bg-[#121110] px-3 py-1.5 font-mono text-xs text-[#e6cfab]">
-                  cs2-agent db ingest &lt;arquivo.dem ou pasta&gt;
-                </code>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setReloadToken((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3.5 py-1.5 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97]"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3.5 py-1.5 text-xs font-semibold text-stone-950 hover:bg-[#d9be97]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Tentar novamente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenDataDir()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3.5 py-1.5 text-xs font-semibold text-stone-200 hover:border-[#c8a97e]"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  Abrir pasta de dados
                 </button>
               </div>
             </div>
           )}
 
           {!loading && !errorMessage && overview && !overview.hasMatches && (
-            <div className="hud-panel rounded-lg border-dashed border-stone-700 p-8 text-center">
-              <Database className="mx-auto mb-3 h-8 w-8 text-[#c8a97e]" />
-              <h2 className="text-lg font-bold text-stone-100">
-                Nenhuma partida encontrada no histórico local
-              </h2>
-              <p className="mx-auto mt-1 max-w-md text-xs text-stone-400">
-                {dbStatus?.error ||
-                  "Adicione replays pela v1 Python (tag v1.0.0-python) ou busque demos locais na aba Partidas."}
-              </p>
-              <div className="mt-4 flex flex-col items-center gap-3">
-                <code className="inline-block rounded-md border border-stone-700 bg-[#121110] px-3 py-1.5 font-mono text-xs text-[#e6cfab]">
-                  cs2-agent db ingest &lt;arquivo.dem ou pasta&gt;
-                </code>
+            <div className="hud-panel space-y-5 rounded-lg border-dashed border-stone-700 p-8 text-center">
+              <div>
+                <Database className="mx-auto mb-3 h-8 w-8 text-[#c8a97e]" />
+                <h2 className="text-xl font-bold text-stone-100">
+                  Seu histórico está pronto — importe sua primeira demo
+                </h2>
+                <p className="mx-auto mt-1 max-w-lg text-xs text-stone-400">
+                  O processamento é feito 100% localmente em Go. Aceitamos{" "}
+                  <code className="font-mono text-stone-200">.dem</code>,{" "}
+                  <code className="font-mono text-stone-200">.dem.bz2</code> (Valve),{" "}
+                  <code className="font-mono text-stone-200">.dem.gz</code> (FACEIT) e{" "}
+                  <code className="font-mono text-stone-200">.zip</code>.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setReloadToken((n) => n + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3.5 py-1.5 text-xs font-semibold text-stone-200 hover:border-[#c8a97e]"
+                  disabled={demoBusy}
+                  onClick={() => void handleImportSingleFile()}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-4 py-2 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97] disabled:opacity-60"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Tentar novamente
+                  {demoBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FilePlus2 className="h-4 w-4" />
+                  )}
+                  Importar para o histórico
+                </button>
+                <button
+                  type="button"
+                  disabled={demoBusy}
+                  onClick={() => void handleImportFolder()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-[#c8a97e] disabled:opacity-60"
+                >
+                  <FolderPlus className="h-4 w-4" />
+                  Importar pasta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleOpenDataDir()}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3.5 py-2 text-xs font-semibold text-stone-300 transition-colors hover:border-[#c8a97e]"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                  Abrir pasta de dados
                 </button>
               </div>
+
+              {importProgress && (
+                <div className="mx-auto inline-flex items-center gap-2 rounded-md border border-[#c8a97e]/35 bg-[#121110] px-3 py-1.5 text-xs text-[#e6cfab]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  {importProgress}
+                </div>
+              )}
+
+              {importNotice && (
+                <div className={`mx-auto max-w-xl rounded-md border px-3 py-2 text-xs ${noticeClass}`}>
+                  {importNotice.text}
+                </div>
+              )}
+
+              <div className="mx-auto max-w-2xl">
+                <WhereToFindDemos />
+              </div>
+
+              {dbStatus?.dataDir && (
+                <div className="text-[11px] text-stone-500">
+                  Pasta oficial: <code className="font-mono text-stone-400">{dbStatus.dataDir}</code>
+                </div>
+              )}
             </div>
           )}
 
@@ -464,11 +664,11 @@ export default function App() {
                 </p>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
-                {overview.players.map((p) => (
+                {safePlayers.map((p) => (
                   <button
                     key={p.steamId}
                     type="button"
-                    onClick={() => setSelectedSteamId(p.steamId)}
+                    onClick={() => handleSelectPlayer(p.steamId)}
                     className="hud-panel flex items-center justify-between rounded-lg p-4 text-left transition-colors hover:border-[#c8a97e]"
                   >
                     <div>
@@ -476,7 +676,7 @@ export default function App() {
                         {p.displayName}
                       </div>
                       <div className="text-xs text-stone-400">
-                        {p.matchesCount} partida(s) · {p.maps.join(", ")}
+                        {p.matchesCount} partida(s) · {(Array.isArray(p.maps) ? p.maps : []).join(", ")}
                       </div>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-md bg-[#c8a97e] px-3 py-1.5 text-xs font-semibold text-stone-950">
@@ -490,98 +690,117 @@ export default function App() {
           )}
 
           {activePlayerReady && overview && detail && (
-            <div className="space-y-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setDetail(null);
-                  setDetailRef(null);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                Voltar às partidas
-              </button>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-                  {detail.mapName} · {detail.playerLabel}
-                </h1>
-                <p className="text-sm text-stone-300">{detail.headline}</p>
-                <p className="tabular-nums text-xs text-stone-400">
-                  {detail.kdaLabel} · {detail.scoreContext}
-                </p>
-              </div>
-              <div className="space-y-3">
-                {detail.focusItems.map((item, idx) => (
-                  <CalloutCard key={item.ruleId ?? idx} callout={item} />
-                ))}
-              </div>
-
-              {detail.recommendations.length > 0 && (
-                <section className="hud-panel rounded-lg p-4">
-                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
-                    Guias e vídeos desta partida
-                  </h3>
-                  <div className="grid gap-2.5 md:grid-cols-2">
-                    {detail.recommendations.map((rec, idx) => (
-                      <div
-                        key={`${rec.title}-${idx}`}
-                        className="rounded-md border border-stone-800 bg-[#121110]/80 p-3 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#e6cfab]">
-                            {rec.ruleShort}
-                          </span>
-                          <span className="text-[10px] text-stone-500">{rec.source}</span>
-                        </div>
-                        <div className="mt-1 font-semibold text-stone-100">{rec.title}</div>
-                        <p className="mt-1 text-stone-400">{rec.practicalFocus}</p>
-                        {rec.url && (
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenExternal(rec.url!)}
-                            className="mt-2 inline-flex items-center gap-1 font-semibold text-[#f2c46d] hover:text-[#fbd893]"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            Abrir vídeo/guia
-                          </button>
-                        )}
-                      </div>
+            <ErrorBoundary
+              resetKey={`${detailRef?.sha ?? ""}-${selectedSide}`}
+              onBackToMatches={handleBackToMatches}
+            >
+              <div className="space-y-4">
+                <button
+                  type="button"
+                  onClick={handleBackToMatches}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Voltar às partidas
+                </button>
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight text-stone-100">
+                    {detail.mapName || "Partida"} · {detail.playerLabel || "Jogador"}
+                  </h1>
+                  <p className="text-sm text-stone-300">{detail.headline || "Resumo da partida"}</p>
+                  <p className="tabular-nums text-xs text-stone-400">
+                    {detail.kdaLabel || "—"} · {detail.scoreContext || "—"}
+                  </p>
+                </div>
+                {detailFocusItems.length > 0 ? (
+                  <div className="space-y-3">
+                    {detailFocusItems.map((item, idx) => (
+                      <CalloutCard key={item?.ruleId ?? idx} callout={item} />
                     ))}
                   </div>
-                </section>
-              )}
+                ) : (
+                  <div className="hud-panel rounded-lg p-4 text-xs text-stone-300">
+                    Nenhum alerta prioritário acima do limite conservador nesta partida.
+                  </div>
+                )}
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <BarGroupCard title="Equilíbrio CT vs TR" items={detail.sideBars} />
-                <div className="hud-panel rounded-lg p-4 text-xs text-stone-300">
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
-                    Resumo da partida
-                  </h3>
-                  <ul className="space-y-1">
-                    {[...detail.combatNotes, ...detail.economyNotes, ...detail.mapNotes].map(
-                      (line, i) => (
-                        <li key={i}>• {line}</li>
-                      )
+                {detailRecommendations.length > 0 && (
+                  <section className="hud-panel rounded-lg p-4">
+                    <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
+                      Guias e vídeos desta partida
+                    </h3>
+                    <div className="grid gap-2.5 md:grid-cols-2">
+                      {detailRecommendations.map((rec, idx) => (
+                        <div
+                          key={`${rec?.title ?? "rec"}-${idx}`}
+                          className="rounded-md border border-stone-800 bg-[#121110]/80 p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#e6cfab]">
+                              {rec?.ruleShort || "Treino"}
+                            </span>
+                            <span className="text-[10px] text-stone-500">{rec?.source || ""}</span>
+                          </div>
+                          <div className="mt-1 font-semibold text-stone-100">{rec?.title || "Guia"}</div>
+                          <p className="mt-1 text-stone-400">{rec?.practicalFocus || ""}</p>
+                          {rec?.url && (
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenExternal(rec.url!)}
+                              className="mt-2 inline-flex items-center gap-1 font-semibold text-[#f2c46d] hover:text-[#fbd893]"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              Abrir vídeo/guia
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <BarGroupCard title="Equilíbrio CT vs TR" items={detail.sideBars} />
+                  <div className="hud-panel rounded-lg p-4 text-xs text-stone-300">
+                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
+                      Resumo da partida
+                    </h3>
+                    {detailSummaryNotes.length > 0 ? (
+                      <ul className="space-y-1">
+                        {detailSummaryNotes.map((line, i) => (
+                          <li key={i}>• {line}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-stone-400">
+                        Sem notas auxiliares registradas para esta partida.
+                      </p>
                     )}
-                  </ul>
+                  </div>
                 </div>
+                <TechnicalAuditDrawer audit={detail.technicalAudit} />
               </div>
-              <TechnicalAuditDrawer audit={detail.technicalAudit} />
-            </div>
+            </ErrorBoundary>
           )}
 
           {activePlayerReady && overview && !detail && (
             <>
               {section === "inicio" && (
                 <div className="space-y-5">
-                  <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-                      Olá, {overview.selectedPlayerLabel}
-                    </h1>
-                    <p className="text-sm text-stone-400">
-                      Painel tático focado no seu impacto individual e nas situações que mais se repetem.
-                    </p>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h1 className="text-2xl font-bold tracking-tight text-stone-100">
+                        Olá, {overview.selectedPlayerLabel}
+                      </h1>
+                      <p className="text-sm text-stone-400">
+                        Painel tático focado no seu impacto individual e nas situações que mais se repetem.
+                      </p>
+                    </div>
+                    <ScopeBadge
+                      matchesCount={safeMatches.length}
+                      side={selectedSide}
+                      mapName={selectedMap}
+                    />
                   </div>
 
                   {overview.headline && (
@@ -694,7 +913,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                      {overview.primaryKpis.map((kpi) => (
+                      {safePrimaryKpis.map((kpi) => (
                         <div key={kpi.label} className="hud-panel rounded-lg p-4">
                           <div className="flex items-center justify-between gap-2 text-[11px] text-stone-400">
                             <span>{kpi.label}</span>
@@ -711,67 +930,70 @@ export default function App() {
                     </div>
                   )}
 
-                  {overview.matches.length > 0 && (
+                  {safeMatches.length > 0 && (
                     <section className="hud-panel rounded-lg p-4">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
                           Partidas recentes · clique para ver situações e frequência
                         </h2>
-                        {overview.matches.length > 6 && (
+                        {safeMatches.length > 6 && (
                           <button
                             type="button"
                             onClick={() => handleSelectSection("partidas")}
                             className="text-[11px] font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
                           >
-                            Ver todas ({overview.matches.length})
+                            Ver todas ({safeMatches.length})
                           </button>
                         )}
                       </div>
                       <div className="divide-y divide-stone-800/80">
-                        {overview.matches.slice(0, 6).map((m) => (
-                          <button
-                            key={matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion)}
-                            type="button"
-                            onClick={() =>
-                              openMatch(m.demoSha256, m.focusSteamId, m.rulesetVersion)
-                            }
-                            className="flex w-full flex-wrap items-center justify-between gap-3 py-2.5 text-left transition-colors hover:bg-stone-800/35"
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <TacticalRadarIcon className="h-4 w-4 shrink-0 text-[#c8a97e]" />
-                              <div>
-                                <div className="text-sm font-semibold text-stone-100">
-                                  {m.mapName}{" "}
-                                  <span className="tabular-nums ml-1 text-xs font-normal text-stone-400">
-                                    {m.scoreLabel}
-                                  </span>
-                                </div>
-                                <div className="tabular-nums text-[11px] text-stone-400">
-                                  K/D {m.kdValue} ({m.kdaLabel}) · {m.roundsLabel}
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="flex flex-wrap gap-1">
-                                {m.focusTags.length > 0 ? (
-                                  m.focusTags.map((ft) => (
-                                    <span
-                                      key={ft}
-                                      className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-2 py-0.5 text-[10px] font-medium text-[#f2c46d]"
-                                    >
-                                      {ft}
+                        {safeMatches.slice(0, 6).map((m) => {
+                          const tags = Array.isArray(m.focusTags) ? m.focusTags : [];
+                          return (
+                            <button
+                              key={matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion)}
+                              type="button"
+                              onClick={() =>
+                                openMatch(m.demoSha256, m.focusSteamId, m.rulesetVersion)
+                              }
+                              className="flex w-full flex-wrap items-center justify-between gap-3 py-2.5 text-left transition-colors hover:bg-stone-800/35"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <TacticalRadarIcon className="h-4 w-4 shrink-0 text-[#c8a97e]" />
+                                <div>
+                                  <div className="text-sm font-semibold text-stone-100">
+                                    {m.mapName}{" "}
+                                    <span className="tabular-nums ml-1 text-xs font-normal text-stone-400">
+                                      {m.scoreLabel}
                                     </span>
-                                  ))
-                                ) : (
-                                  <span className="rounded border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                                    Estável
-                                  </span>
-                                )}
+                                  </div>
+                                  <div className="tabular-nums text-[11px] text-stone-400">
+                                    K/D {m.kdValue} ({m.kdaLabel}) · {m.roundsLabel}
+                                  </div>
+                                </div>
                               </div>
-                              <ChevronRight className="h-4 w-4 text-stone-500" />
-                            </div>
-                          </button>
-                        ))}
+                              <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap gap-1">
+                                  {tags.length > 0 ? (
+                                    tags.map((ft) => (
+                                      <span
+                                        key={ft}
+                                        className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-2 py-0.5 text-[10px] font-medium text-[#f2c46d]"
+                                      >
+                                        {ft}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="rounded border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                                      Estável
+                                    </span>
+                                  )}
+                                </div>
+                                <ChevronRight className="h-4 w-4 text-stone-500" />
+                              </div>
+                            </button>
+                          );
+                        })}
                       </div>
                     </section>
                   )}
@@ -805,9 +1027,9 @@ export default function App() {
                     </p>
                   </div>
 
-                  {overview.trainingPlan.length > 0 ? (
+                  {safeTrainingPlan.length > 0 ? (
                     <div className="space-y-3">
-                      {overview.trainingPlan.map((item, idx) => (
+                      {safeTrainingPlan.map((item, idx) => (
                         <CalloutCard
                           key={item.ruleId ?? idx}
                           callout={item}
@@ -912,9 +1134,11 @@ export default function App() {
                         </p>
                       </div>
                     </div>
-                    <span className="rounded border border-stone-700/80 bg-[#121110] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-stone-300">
-                      Recorte: {combat?.sideLabel ?? "Geral"}
-                    </span>
+                    <ScopeBadge
+                      matchesCount={safeMatches.length}
+                      side={selectedSide}
+                      mapName={selectedMap}
+                    />
                   </div>
 
                   {combat && (
@@ -996,9 +1220,9 @@ export default function App() {
 
                   <BarGroupCard title="Dano e precisão" items={overview.combatBars} />
 
-                  {overview.combatHighlights.length > 0 && (
+                  {safeCombatHighlights.length > 0 && (
                     <div className="space-y-3">
-                      {overview.combatHighlights.map((c, idx) => (
+                      {safeCombatHighlights.map((c, idx) => (
                         <CalloutCard
                           key={c.ruleId ?? idx}
                           callout={c}
@@ -1017,9 +1241,9 @@ export default function App() {
                         Referências técnicas ficam recolhidas na auditoria
                       </span>
                     </div>
-                    {combat && combat.moments.length > 0 ? (
+                    {safeCombatMoments.length > 0 ? (
                       <div className="divide-y divide-stone-800/80">
-                        {combat.moments.map((ev, i) => (
+                        {safeCombatMoments.map((ev, i) => (
                           <button
                             key={`${ev.demoSha256}-${ev.situation}-${i}`}
                             type="button"
@@ -1065,19 +1289,26 @@ export default function App() {
 
               {section === "economia" && (
                 <div className="space-y-4">
-                  <div className="flex items-center gap-2.5">
-                    <GrenadeSmokeIcon className="h-6 w-6 text-[#e5a93c]" />
-                    <div>
-                      <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-                        Economia & Granadas
-                      </h1>
-                      <p className="text-sm text-stone-400">
-                        Kit CT unificado com compras de equipe e aproveitamento de utilitárias.
-                      </p>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <GrenadeSmokeIcon className="h-6 w-6 text-[#e5a93c]" />
+                      <div>
+                        <h1 className="text-2xl font-bold tracking-tight text-stone-100">
+                          Economia & Granadas
+                        </h1>
+                        <p className="text-sm text-stone-400">
+                          Kit CT unificado com compras de equipe e aproveitamento de utilitárias.
+                        </p>
+                      </div>
                     </div>
+                    <ScopeBadge
+                      matchesCount={safeMatches.length}
+                      side={selectedSide}
+                      mapName={selectedMap}
+                    />
                   </div>
                   <div className="space-y-3">
-                    {overview.economyHighlights.map((c, i) => (
+                    {safeEconomyHighlights.map((c, i) => (
                       <CalloutCard key={i} callout={c} />
                     ))}
                   </div>
@@ -1119,108 +1350,103 @@ export default function App() {
                     )}
                   </div>
 
-                  <MapSchematic maps={overview.mapComparisons} />
+                  <MapSchematic maps={safeMapComparisons} />
 
                   <div className="grid gap-3 md:grid-cols-2">
-                    {overview.mapComparisons.map((mp) => (
-                      <div key={mp.mapName} className="hud-panel rounded-lg p-4 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
+                    {safeMapComparisons.map((mp) => {
+                      const topIssues = Array.isArray(mp.topIssues) ? mp.topIssues : [];
+                      const hotZones = Array.isArray(mp.hotZones) ? mp.hotZones : [];
+                      const mpCt = Number.isFinite(mp.ctWinRate) ? mp.ctWinRate : 0;
+                      const mpTr = Number.isFinite(mp.tWinRate) ? mp.tWinRate : 0;
+                      const mpCtPct = mpCt + mpTr > 0 ? (mpCt / (mpCt + mpTr)) * 100 : 50;
+                      return (
+                        <div key={mp.mapName} className="hud-panel space-y-3 rounded-lg p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <h3 className="text-base font-bold text-stone-100">
+                                {mp.mapName}
+                              </h3>
+                              <p className="tabular-nums text-[11px] text-stone-400">
+                                {mp.matchesCount} partida(s) · Win Rate {mp.winRateLabel} · K/D {mp.kdValue} · ADR {mp.adrValue}
+                              </p>
+                            </div>
+                            <span
+                              className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${tonePillClass(
+                                mp.trendTone
+                              )}`}
+                            >
+                              {mp.trendLabel}
+                            </span>
+                          </div>
+
                           <div>
-                            <h3 className="text-base font-bold text-stone-100">
-                              {mp.mapName}
-                            </h3>
-                            <p className="tabular-nums text-[11px] text-stone-400">
-                              {mp.matchesCount} partida(s) · Win Rate {mp.winRateLabel} · K/D {mp.kdValue} · ADR {mp.adrValue}
-                            </p>
+                            <div className="tabular-nums mb-1 flex justify-between text-[11px]">
+                              <span className="text-[#7cc0f5]">CT {mp.ctLabel}</span>
+                              <span className="text-[#f2c46d]">TR {mp.tLabel}</span>
+                            </div>
+                            <div className="flex h-2 w-full overflow-hidden rounded-sm bg-stone-800">
+                              <div
+                                className="h-full bg-[#5ea8e6]"
+                                style={{ width: `${mpCtPct}%` }}
+                              />
+                              <div
+                                className="h-full bg-[#e5a93c]"
+                                style={{ width: `${100 - mpCtPct}%` }}
+                              />
+                            </div>
                           </div>
-                          <span
-                            className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${tonePillClass(
-                              mp.trendTone
-                            )}`}
+
+                          <div className="grid gap-2 text-[11px] sm:grid-cols-2">
+                            <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
+                              <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
+                                Falhas recorrentes
+                              </div>
+                              {topIssues.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {topIssues.map((it) => (
+                                    <span
+                                      key={it}
+                                      className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-1.5 py-0.5 text-[10px] text-[#f2c46d]"
+                                    >
+                                      {it}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-stone-400">Sem alertas recorrentes</span>
+                              )}
+                            </div>
+                            <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
+                              <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
+                                Zonas quentes
+                              </div>
+                              {hotZones.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {hotZones.map((z) => (
+                                    <span
+                                      key={z}
+                                      className="rounded border border-stone-700 bg-stone-800/70 px-1.5 py-0.5 text-[10px] text-stone-200"
+                                    >
+                                      {z}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-stone-400">Sem mapa de calor salvo</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMap(mp.mapName)}
+                            className="text-xs font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
                           >
-                            {mp.trendLabel}
-                          </span>
+                            Filtrar histórico em {mp.mapName}
+                          </button>
                         </div>
-
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px] tabular-nums">
-                            <span className="text-[#7cc0f5]">CT {mp.ctLabel}</span>
-                            <span className="text-[#f2c46d]">TR {mp.tLabel}</span>
-                          </div>
-                          <div className="flex h-2 w-full overflow-hidden rounded-sm bg-stone-800">
-                            <div
-                              className="h-full bg-[#5ea8e6]"
-                              style={{
-                                width: `${
-                                  mp.ctWinRate + mp.tWinRate > 0
-                                    ? (mp.ctWinRate / (mp.ctWinRate + mp.tWinRate)) * 100
-                                    : 50
-                                }%`,
-                              }}
-                            />
-                            <div
-                              className="h-full bg-[#e5a93c]"
-                              style={{
-                                width: `${
-                                  mp.ctWinRate + mp.tWinRate > 0
-                                    ? (mp.tWinRate / (mp.ctWinRate + mp.tWinRate)) * 100
-                                    : 50
-                                }%`,
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid gap-2 text-[11px] sm:grid-cols-2">
-                          <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
-                            <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
-                              Falhas recorrentes
-                            </div>
-                            {mp.topIssues.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {mp.topIssues.map((it) => (
-                                  <span
-                                    key={it}
-                                    className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-1.5 py-0.5 text-[10px] text-[#f2c46d]"
-                                  >
-                                    {it}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-stone-400">Sem alertas recorrentes</span>
-                            )}
-                          </div>
-                          <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
-                            <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
-                              Zonas quentes
-                            </div>
-                            {mp.hotZones.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {mp.hotZones.map((z) => (
-                                  <span
-                                    key={z}
-                                    className="rounded border border-stone-700 bg-stone-800/70 px-1.5 py-0.5 text-[10px] text-stone-200"
-                                  >
-                                    {z}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-stone-400">Sem mapa de calor salvo</span>
-                            )}
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setSelectedMap(mp.mapName)}
-                          className="text-xs font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
-                        >
-                          Filtrar histórico em {mp.mapName}
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <BarGroupCard
@@ -1237,39 +1463,51 @@ export default function App() {
                       Partidas & Demos
                     </h1>
                     <p className="text-xs text-stone-400">
-                      Compare múltiplas partidas lado a lado ou localize arquivos `.dem` no computador.
+                      Importe replays nativamente em Go (.dem, .bz2, .gz, .zip) e compare partidas lado a lado.
                     </p>
                   </div>
 
-                  {/* Pesquisa / importação de demos locais + links oficiais externos */}
-                  <section className="hud-panel rounded-lg p-4 space-y-3">
+                  <section className="hud-panel space-y-3 rounded-lg p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-200">
-                          Importar & Buscar demos (.dem)
+                          Importação nativa para o histórico
                         </h2>
                         <p className="text-[11px] text-stone-400">
-                          Selecione um arquivo ou varra uma pasta local. Para baixar novas demos, abra sua origem oficial no navegador (sem scraping autenticado de terceiros).
+                          Descompactação e parsing 100% locais. JSONs salvos em{" "}
+                          <code className="font-mono text-stone-300">parsed/</code> dentro da pasta oficial de dados.
                         </p>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           disabled={demoBusy}
-                          onClick={() => void handlePickDemoFile()}
+                          onClick={() => void handleImportSingleFile()}
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3 py-1.5 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97] disabled:opacity-60"
                         >
-                          <FileSearch className="h-3.5 w-3.5" />
-                          Selecionar .dem
+                          {demoBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FilePlus2 className="h-3.5 w-3.5" />
+                          )}
+                          Importar para o histórico
                         </button>
                         <button
                           type="button"
                           disabled={demoBusy}
-                          onClick={() => void handlePickDemoFolder()}
+                          onClick={() => void handleImportFolder()}
                           className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3 py-1.5 text-xs font-semibold text-stone-200 transition-colors hover:border-[#c8a97e] disabled:opacity-60"
                         >
-                          <FolderSearch className="h-3.5 w-3.5" />
-                          Varrer pasta local
+                          <FolderPlus className="h-3.5 w-3.5" />
+                          Importar pasta
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleOpenDataDir()}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3 py-1.5 text-xs font-semibold text-stone-300 transition-colors hover:border-[#c8a97e]"
+                        >
+                          <FolderOpen className="h-3.5 w-3.5" />
+                          Abrir pasta de dados
                         </button>
                       </div>
                     </div>
@@ -1289,37 +1527,28 @@ export default function App() {
                       ))}
                     </div>
 
-                    {demoNotice && (
-                      <div className="rounded-md border border-[#e5a93c]/40 bg-[#e5a93c]/10 px-3 py-2 text-xs text-[#f2c46d]">
-                        {demoNotice}
+                    {importProgress && (
+                      <div className="inline-flex items-center gap-2 rounded-md border border-[#c8a97e]/35 bg-[#121110] px-3 py-1.5 text-xs text-[#e6cfab]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        {importProgress}
                       </div>
                     )}
 
-                    {inspectedDemo && (
-                      <div className="rounded-md border border-[#c8a97e]/35 bg-[#121110]/90 p-3 text-xs space-y-1.5">
-                        <div className="font-semibold text-stone-100">
-                          Demo pronta: {inspectedDemo.fileName}
-                        </div>
-                        <div className="tabular-nums text-[11px] text-stone-400">
-                          Tamanho: {(inspectedDemo.sizeBytes / (1024 * 1024)).toFixed(1)} MB · SHA-256:{" "}
-                          <code className="font-mono text-stone-300">
-                            {inspectedDemo.sha256.slice(0, 16)}…
-                          </code>
-                        </div>
-                        <p className="text-[11px] text-stone-400">{inspectedDemo.note}</p>
-                        <code className="block overflow-x-auto rounded border border-stone-800 bg-[#191715] px-2.5 py-1.5 font-mono text-[11px] text-[#e6cfab]">
-                          cs2-agent db ingest &quot;{inspectedDemo.path}&quot;
-                        </code>
+                    {importNotice && (
+                      <div className={`rounded-md border px-3 py-2 text-xs ${noticeClass}`}>
+                        {importNotice.text}
                       </div>
                     )}
+
+                    <WhereToFindDemos />
 
                     {scannedDemos.length > 0 && (
                       <div className="space-y-1.5">
                         <div className="text-[11px] text-stone-400">
-                          {scannedDemos.length} demo(s) encontrada(s) em{" "}
+                          {scannedDemos.length} arquivo(s) encontrados em{" "}
                           <span className="font-mono text-stone-300">{scannedDir}</span>
                         </div>
-                        <div className="max-h-48 divide-y divide-stone-800/80 overflow-y-auto rounded-md border border-stone-800 bg-[#121110]/85">
+                        <div className="max-h-44 divide-y divide-stone-800/80 overflow-y-auto rounded-md border border-stone-800 bg-[#121110]/85">
                           {scannedDemos.map((entry) => (
                             <div
                               key={entry.path}
@@ -1335,10 +1564,11 @@ export default function App() {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => void handleInspectEntry(entry.path)}
-                                className="rounded border border-stone-700 bg-[#191715] px-2.5 py-1 text-[11px] font-semibold text-[#e6cfab] hover:border-[#c8a97e]"
+                                disabled={demoBusy}
+                                onClick={() => void handleImportSingleFile(entry.path)}
+                                className="rounded border border-stone-700 bg-[#191715] px-2.5 py-1 text-[11px] font-semibold text-[#e6cfab] hover:border-[#c8a97e] disabled:opacity-60"
                               >
-                                Inspecionar
+                                Importar
                               </button>
                             </div>
                           ))}
@@ -1347,9 +1577,8 @@ export default function App() {
                     )}
                   </section>
 
-                  {/* Comparação multi-demo lado a lado */}
                   {comparedMatches.length >= 2 && (
-                    <section className="hud-panel rounded-lg p-4 space-y-3">
+                    <section className="hud-panel space-y-3 rounded-lg p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#e6cfab]">
                           Comparação lado a lado ({comparedMatches.length} partidas)
@@ -1375,7 +1604,7 @@ export default function App() {
                               <th className="py-2 text-right">Ação</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-stone-800/70 tabular-nums">
+                          <tbody className="tabular-nums divide-y divide-stone-800/70">
                             {comparedMatches.map((m) => (
                               <tr key={matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion)}>
                                 <td className="py-2 pr-3 font-semibold text-stone-100">
@@ -1388,7 +1617,7 @@ export default function App() {
                                 <td className="py-2 pr-3 text-stone-300">{m.kdaLabel}</td>
                                 <td className="py-2 pr-3 text-stone-400">{m.roundsLabel}</td>
                                 <td className="py-2 pr-3">
-                                  {m.focusTags.length > 0 ? m.focusTags.join(", ") : "Estável"}
+                                  {Array.isArray(m.focusTags) && m.focusTags.length > 0 ? m.focusTags.join(", ") : "Estável"}
                                 </td>
                                 <td className="py-2 text-right">
                                   <button
@@ -1410,9 +1639,10 @@ export default function App() {
                   )}
 
                   <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                    {overview.matches.map((m) => {
+                    {safeMatches.map((m) => {
                       const key = matchKey(m.demoSha256, m.focusSteamId, m.rulesetVersion);
                       const isCompared = compareKeys.includes(key);
+                      const tags = Array.isArray(m.focusTags) ? m.focusTags : [];
                       return (
                         <div
                           key={key}
@@ -1439,8 +1669,8 @@ export default function App() {
                               {m.roundsLabel} · K/D {m.kdValue} ({m.kdaLabel})
                             </div>
                             <div className="mt-2 flex flex-wrap gap-1">
-                              {m.focusTags.length > 0 ? (
-                                m.focusTags.map((ft) => (
+                              {tags.length > 0 ? (
+                                tags.map((ft) => (
                                   <span
                                     key={ft}
                                     className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-2 py-0.5 text-[10px] font-medium text-[#f2c46d]"
@@ -1486,6 +1716,7 @@ export default function App() {
               )}
             </>
           )}
+          </ErrorBoundary>
         </div>
       </main>
     </div>

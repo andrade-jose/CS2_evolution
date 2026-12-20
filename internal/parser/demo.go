@@ -76,25 +76,30 @@ func BuildShortEvidence(ruleID string, roundNum int, tick int, cause string, imp
 	}
 }
 
-// InspectDemoFile valida existência, extensão .dem e calcula SHA-256 para deduplicação compatível com a v1.
-// A extração completa de eventos será conectada via github.com/markus-wa/demoinfocs-golang/v4.
+// InspectDemoFile valida existência, extensão suportada e calcula SHA-256.
 func InspectDemoFile(path string) (DemoInspection, error) {
 	cleaned := strings.TrimSpace(path)
 	if cleaned == "" {
-		return DemoInspection{}, errors.New("informe o caminho de um arquivo .dem")
+		return DemoInspection{}, errors.New("informe o caminho de um arquivo de demo")
 	}
 	info, err := os.Stat(cleaned)
 	if err != nil {
 		return DemoInspection{}, fmt.Errorf("não foi possível acessar '%s': %w", cleaned, err)
 	}
 	if info.IsDir() {
-		return DemoInspection{}, fmt.Errorf("'%s' é um diretório; selecione um arquivo .dem", cleaned)
+		return DemoInspection{}, fmt.Errorf("'%s' é um diretório; selecione um arquivo de demo", cleaned)
 	}
-	if !strings.EqualFold(filepath.Ext(cleaned), ".dem") {
-		return DemoInspection{}, fmt.Errorf("arquivo '%s' não possui extensão .dem", cleaned)
+	if !IsSupportedDemoFile(cleaned) {
+		return DemoInspection{}, fmt.Errorf("arquivo '%s' não é suportado (aceitos: .dem, .bz2, .gz, .zip)", cleaned)
 	}
 
-	f, err := os.Open(cleaned)
+	demPath, cleanup, err := ExtractDemoToTemp(cleaned)
+	if err != nil {
+		return DemoInspection{}, err
+	}
+	defer cleanup()
+
+	f, err := os.Open(demPath)
 	if err != nil {
 		return DemoInspection{}, fmt.Errorf("erro ao abrir '%s': %w", cleaned, err)
 	}
@@ -110,9 +115,9 @@ func InspectDemoFile(path string) (DemoInspection, error) {
 		FileName:      filepath.Base(cleaned),
 		SizeBytes:     info.Size(),
 		SHA256:        hex.EncodeToString(hasher.Sum(nil)),
-		ParserBackend: "demoinfocs-golang (ponto de integração preparado)",
+		ParserBackend: "demoinfocs-golang/v5 (nativo)",
 		Ready:         true,
-		Note:          "Demo válida e identificada por SHA-256. Para extração completa nesta etapa, use 'cs2-agent db ingest' na v1 ou conecte demoinfocs-golang.",
+		Note:          "Demo validada e pronta para importação nativa no histórico local.",
 	}, nil
 }
 
@@ -175,7 +180,7 @@ func ScanDemoDirectory(dirPath string, maxDepth int) ([]DemoFileEntry, error) {
 			}
 			return nil
 		}
-		if !strings.EqualFold(filepath.Ext(d.Name()), ".dem") {
+		if !IsSupportedDemoFile(d.Name()) {
 			return nil
 		}
 		info, infoErr := d.Info()

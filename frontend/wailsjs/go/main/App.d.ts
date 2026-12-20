@@ -9,7 +9,15 @@ export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
 
 export function GetMatchDetail(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.CoachMatchDetail>;
 
+export function GetPreferredPlayer():Promise<store.PreferredPlayer>;
+
+export function ImportDemoDirectory(arg1:string):Promise<store.BatchIngestResult>;
+
+export function ImportDemoFile(arg1:string):Promise<store.IngestResult>;
+
 export function InspectDemoPath(arg1:string):Promise<parser.DemoInspection>;
+
+export function OpenDataDir():Promise<void>;
 
 export function OpenExternalURL(arg1:string):Promise<void>;
 
@@ -20,3 +28,5 @@ export function SelectDemoDirectory():Promise<string>;
 export function SelectDemoFile():Promise<string>;
 
 export function SetDatabasePath(arg1:string):Promise<store.DatabaseStatus>;
+
+export function SetPreferredPlayer(arg1:string,arg2:string):Promise<void>;

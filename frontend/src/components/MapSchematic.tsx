@@ -1,19 +1,21 @@
 import type { MapStatRow } from "../types/coach";
 
 /** Diagrama tático esquemático 100% offline/SVG comparando zonas e desempenho CT vs TR. */
-export function MapSchematic({ maps }: { maps: MapStatRow[] }) {
+export function MapSchematic({ maps }: { maps?: MapStatRow[] | null }) {
+  const safeMaps = Array.isArray(maps) ? maps : [];
   const ctAvg =
-    maps.length > 0
-      ? maps.reduce((acc, m) => acc + m.ctWinRate, 0) / maps.length
+    safeMaps.length > 0
+      ? safeMaps.reduce((acc, m) => acc + (Number.isFinite(m?.ctWinRate) ? m.ctWinRate : 0), 0) / safeMaps.length
       : 0.5;
   const trAvg =
-    maps.length > 0
-      ? maps.reduce((acc, m) => acc + m.tWinRate, 0) / maps.length
+    safeMaps.length > 0
+      ? safeMaps.reduce((acc, m) => acc + (Number.isFinite(m?.tWinRate) ? m.tWinRate : 0), 0) / safeMaps.length
       : 0.5;
 
   const zoneCounts = new Map<string, number>();
-  for (const m of maps) {
-    for (const z of m.hotZones) {
+  for (const m of safeMaps) {
+    const zones = Array.isArray(m?.hotZones) ? m.hotZones : [];
+    for (const z of zones) {
       zoneCounts.set(z, (zoneCounts.get(z) ?? 0) + 1);
     }
   }
@@ -35,7 +37,7 @@ export function MapSchematic({ maps }: { maps: MapStatRow[] }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
-            Esquema tático agregado ({maps.length} mapa(s))
+            Esquema tático agregado ({safeMaps.length} mapa(s))
           </h3>
           <p className="text-[11px] text-stone-400">
             Leitura comparativa entre lanes principais, pressão CT vs TR e zonas quentes detectadas.

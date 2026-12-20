@@ -15,21 +15,21 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// DefaultDBPath aponta para o histórico local SQLite na raiz do projeto.
+// AppDataDirName define a pasta oficial de dados em os.UserConfigDir() (Windows: %APPDATA%\CS2Evolution\).
 const (
-	EnvDBPath           = "CS2_AGENT_DB"
-	DefaultDBPath       = ".cs2_agent/history.db"
-	ParentDefaultDBPath = "../.cs2_agent/history.db"
+	AppDataDirName   = "CS2Evolution"
+	DBFileName       = "history.db"
+	ParsedFolderName = "parsed"
 )
 
-// DatabaseStatus resume a situação atual do arquivo history.db.
+// DatabaseStatus resume a situação atual do arquivo history.db e da pasta de dados.
 type DatabaseStatus struct {
-	Path         string   `json:"path"`
-	Exists       bool     `json:"exists"`
-	MatchesCount int      `json:"matchesCount"`
-	PlayersCount int      `json:"playersCount"`
-	Error        string   `json:"error,omitempty"`
-	TriedPaths   []string `json:"triedPaths,omitempty"`
+	Path         string `json:"path"`
+	DataDir      string `json:"dataDir,omitempty"`
+	Exists       bool   `json:"exists"`
+	MatchesCount int    `json:"matchesCount"`
+	PlayersCount int    `json:"playersCount"`
+	Error        string `json:"error,omitempty"`
 }
 
 // PlayerIdentity representa um perfil disponível para o seletor obrigatório "Quem sou eu".
@@ -451,75 +451,159 @@ func absOrRaw(p string) string {
 	return abs
 }
 
-// ResolveDBPath resolve o caminho do SQLite history.db.
-// Quando path é vazio, tenta em ordem: CS2_AGENT_DB, .cs2_agent/history.db e ../.cs2_agent/history.db.
-func ResolveDBPath(path string) (string, []string, error) {
-	if trimmed := strings.TrimSpace(path); trimmed != "" {
-		abs := absOrRaw(trimmed)
-		tried := []string{abs}
-		info, err := os.Stat(trimmed)
-		if err != nil {
-			return abs, tried, fmt.Errorf("banco local não encontrado. Caminhos tentados: %s", abs)
-		}
-		if info.IsDir() {
-			return abs, tried, fmt.Errorf("'%s' é um diretório; informe o arquivo history.db", abs)
-		}
-		return abs, tried, nil
-	}
+const matchesSchemaSQL = `
+CREATE TABLE IF NOT EXISTS matches (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	demo_sha256 TEXT NOT NULL,
+	focus_steamid TEXT NOT NULL,
+	ruleset_version TEXT NOT NULL,
+	player_name TEXT,
+	map TEXT NOT NULL,
+	source TEXT NOT NULL,
+	rounds_total INTEGER NOT NULL,
+	rounds_valid INTEGER NOT NULL,
+	rounds_won INTEGER NOT NULL,
+	rounds_lost INTEGER NOT NULL,
+	kills INTEGER NOT NULL,
+	deaths INTEGER NOT NULL,
+	assists INTEGER NOT NULL,
+	triggered_rules_json TEXT NOT NULL,
+	has_auxiliary_signals INTEGER NOT NULL,
+	payload_kind TEXT NOT NULL,
+	payload_json TEXT NOT NULL,
+	ingested_at TEXT NOT NULL,
+	UNIQUE(demo_sha256, focus_steamid, ruleset_version)
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+`
 
-	rawCandidates := make([]string, 0, 3)
-	if envPath := strings.TrimSpace(os.Getenv(EnvDBPath)); envPath != "" {
-		rawCandidates = append(rawCandidates, envPath)
-	}
-	rawCandidates = append(rawCandidates, filepath.FromSlash(DefaultDBPath), filepath.FromSlash(ParentDefaultDBPath))
+const (
+	settingPreferredSteamID    = "preferred_focus_steamid"
+	settingPreferredPlayerName = "preferred_player_name"
+)
 
-	seen := make(map[string]struct{}, len(rawCandidates))
-	tried := make([]string, 0, len(rawCandidates))
-	for _, c := range rawCandidates {
-		abs := absOrRaw(c)
-		if _, exists := seen[abs]; exists {
-			continue
-		}
-		seen[abs] = struct{}{}
-		tried = append(tried, abs)
-
-		info, err := os.Stat(c)
-		if err == nil {
-			if info.IsDir() {
-				return abs, tried, fmt.Errorf("'%s' é um diretório; informe o arquivo history.db", abs)
-			}
-			return abs, tried, nil
-		}
-	}
-
-	primary := ""
-	if len(tried) > 0 {
-		primary = tried[0]
-	}
-	return primary, tried, fmt.Errorf("banco local não encontrado. Caminhos tentados: %s", strings.Join(tried, "; "))
+// PreferredPlayer armazena a identidade padrão escolhida pelo usuário em app_settings.
+type PreferredPlayer struct {
+	SteamID string `json:"steamId"`
+	Name    string `json:"name,omitempty"`
 }
 
-func openReadOnly(path string) (*sql.DB, string, []string, error) {
-	target, tried, err := ResolveDBPath(path)
+// GetPreferredPlayer lê o jogador preferido persistido na tabela app_settings.
+func GetPreferredPlayer(dbPath string) (PreferredPlayer, error) {
+	db, _, _, err := OpenAndInitDB(dbPath)
 	if err != nil {
-		return nil, target, tried, err
+		return PreferredPlayer{}, err
 	}
+	defer db.Close()
+
+	var pref PreferredPlayer
+	_ = db.QueryRow("SELECT value FROM app_settings WHERE key = ?", settingPreferredSteamID).Scan(&pref.SteamID)
+	_ = db.QueryRow("SELECT value FROM app_settings WHERE key = ?", settingPreferredPlayerName).Scan(&pref.Name)
+	pref.SteamID = strings.TrimSpace(pref.SteamID)
+	pref.Name = strings.TrimSpace(pref.Name)
+	return pref, nil
+}
+
+// SetPreferredPlayer persiste (ou limpa, quando steamID é vazio) o jogador preferido em app_settings.
+func SetPreferredPlayer(dbPath string, steamID string, displayName string) error {
+	db, _, _, err := OpenAndInitDB(dbPath)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	sid := strings.TrimSpace(steamID)
+	if sid == "" {
+		_, err = db.Exec("DELETE FROM app_settings WHERE key IN (?, ?)", settingPreferredSteamID, settingPreferredPlayerName)
+		return err
+	}
+	if _, err := db.Exec(`
+		INSERT INTO app_settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		settingPreferredSteamID, sid,
+	); err != nil {
+		return err
+	}
+	name := strings.TrimSpace(displayName)
+	if name == "" {
+		_, err = db.Exec("DELETE FROM app_settings WHERE key = ?", settingPreferredPlayerName)
+		return err
+	}
+	_, err = db.Exec(`
+		INSERT INTO app_settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		settingPreferredPlayerName, name,
+	)
+	return err
+}
+
+// DefaultDataDir retorna a pasta oficial de dados via os.UserConfigDir() (%APPDATA%\CS2Evolution\ no Windows).
+func DefaultDataDir() (string, error) {
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("não foi possível localizar a pasta de configuração do usuário: %w", err)
+	}
+	return filepath.Join(cfgDir, AppDataDirName), nil
+}
+
+// EnsureDataLayout garante que dataDir e dataDir/parsed existam e retorna (dataDir, parsedDir, dbPath).
+func EnsureDataLayout(baseDir string) (string, string, string, error) {
+	dir := strings.TrimSpace(baseDir)
+	if dir == "" {
+		var err error
+		dir, err = DefaultDataDir()
+		if err != nil {
+			return "", "", "", err
+		}
+	}
+	dir = absOrRaw(dir)
+	parsedDir := filepath.Join(dir, ParsedFolderName)
+	if err := os.MkdirAll(parsedDir, 0o755); err != nil {
+		return "", "", "", fmt.Errorf("erro ao criar pasta de dados '%s': %w", parsedDir, err)
+	}
+	return dir, parsedDir, filepath.Join(dir, DBFileName), nil
+}
+
+// OpenAndInitDB abre o SQLite oficial (ou caminho explícito em testes) criando pastas e tabelas automaticamente.
+func OpenAndInitDB(dbPath string) (*sql.DB, string, string, error) {
+	var dataDir, target string
+	if trimmed := strings.TrimSpace(dbPath); trimmed != "" {
+		target = absOrRaw(trimmed)
+		dataDir = filepath.Dir(target)
+		if err := os.MkdirAll(filepath.Join(dataDir, ParsedFolderName), 0o755); err != nil {
+			return nil, dataDir, target, fmt.Errorf("erro ao criar pasta de dados '%s': %w", dataDir, err)
+		}
+	} else {
+		var err error
+		dataDir, _, target, err = EnsureDataLayout("")
+		if err != nil {
+			return nil, "", "", err
+		}
+	}
+
 	db, err := sql.Open("sqlite", target)
 	if err != nil {
-		return nil, target, tried, fmt.Errorf("falha ao abrir SQLite '%s': %w", target, err)
+		return nil, dataDir, target, fmt.Errorf("falha ao abrir SQLite '%s': %w", target, err)
 	}
-	return db, target, tried, nil
+	if _, err := db.Exec(matchesSchemaSQL); err != nil {
+		_ = db.Close()
+		return nil, dataDir, target, fmt.Errorf("falha ao inicializar esquema SQLite '%s': %w", target, err)
+	}
+	return db, dataDir, target, nil
 }
 
-// GetDatabaseStatus inspeciona o arquivo history.db sem criá-lo.
+// GetDatabaseStatus inicializa (se necessário) e inspeciona o arquivo history.db oficial.
 func GetDatabaseStatus(dbPath string) DatabaseStatus {
-	db, target, tried, err := openReadOnly(dbPath)
+	db, dataDir, target, err := OpenAndInitDB(dbPath)
 	if err != nil {
 		return DatabaseStatus{
-			Path:       target,
-			Exists:     false,
-			Error:      err.Error(),
-			TriedPaths: tried,
+			Path:    target,
+			DataDir: dataDir,
+			Exists:  false,
+			Error:   err.Error(),
 		}
 	}
 	defer db.Close()
@@ -527,11 +611,12 @@ func GetDatabaseStatus(dbPath string) DatabaseStatus {
 	var matchesCount int
 	var playersCount int
 	if err := db.QueryRow("SELECT COUNT(*) FROM matches").Scan(&matchesCount); err != nil {
-		return DatabaseStatus{Path: target, Exists: true, Error: fmt.Sprintf("erro ao consultar matches: %v", err)}
+		return DatabaseStatus{Path: target, DataDir: dataDir, Exists: true, Error: fmt.Sprintf("erro ao consultar matches: %v", err)}
 	}
 	_ = db.QueryRow("SELECT COUNT(DISTINCT focus_steamid) FROM matches").Scan(&playersCount)
 	return DatabaseStatus{
 		Path:         target,
+		DataDir:      dataDir,
 		Exists:       true,
 		MatchesCount: matchesCount,
 		PlayersCount: playersCount,
@@ -805,7 +890,7 @@ func buildTrainingVideos(ruleHits map[string]int) []TrainingVideo {
 // GetCoachOverview lê o SQLite e monta o estado de treinador sem misturar múltiplos jogadores.
 func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sideFilter string) (CoachOverview, error) {
 	activeSide := normalizeSideFilter(sideFilter)
-	db, _, _, err := openReadOnly(dbPath)
+	db, _, _, err := OpenAndInitDB(dbPath)
 	if err != nil {
 		return CoachOverview{}, err
 	}
@@ -873,11 +958,13 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	}
 
 	playerLabel := activeSID
-	var availableMaps []string
+	availableMaps := []string{}
 	for _, p := range players {
 		if p.SteamID == activeSID {
 			playerLabel = p.DisplayName
-			availableMaps = p.Maps
+			if p.Maps != nil {
+				availableMaps = p.Maps
+			}
 			break
 		}
 	}
@@ -907,8 +994,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	var adrCount, hitgroupCount, kitRounds, kitEligible, misalignedTotal, econEligible, zeroKitRounds int
 	var utilDeaths, utilEligible, utilTotal, flashLost, smokeLost, molyLost, heLost int
 	var ctPlayed, ctWon, tPlayed, tWon int
-	var matches []CoachMatchCard
-	var allMoments []CombatMoment
+	matches := []CoachMatchCard{}
+	allMoments := []CombatMoment{}
 	type mapAcc struct {
 		matches   int
 		won       int
@@ -1256,7 +1343,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	adrTakenStr := "—"
 	adrHint := "Sem dados de combate nas demos"
 	adrTone := "neutral"
-	var combatBars []CoachBarItem
+	combatBars := []CoachBarItem{}
 	if adrCount > 0 {
 		avgAdr := adrSum / float64(adrCount)
 		avgTaken := adrTakenSum / float64(adrCount)
@@ -1290,8 +1377,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	kitStr := "—"
 	kitHint := "Ingira a demo completa para ver kit CT"
 	kitTone := "neutral"
-	var economyBars []CoachBarItem
-	var economyHighlights []CoachCallout
+	economyBars := []CoachBarItem{}
+	economyHighlights := []CoachCallout{}
 	if kitEligible > 0 {
 		rate := float64(kitRounds) / float64(kitEligible)
 		kitStr = pct(rate)
@@ -1320,7 +1407,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		})
 	}
 
-	var utilityBars []CoachBarItem
+	utilityBars := []CoachBarItem{}
 	if utilEligible > 0 && utilTotal > 0 {
 		denom := float64(utilTotal)
 		utilityBars = []CoachBarItem{
@@ -1341,7 +1428,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		}
 	}
 
-	var mapSideBars []CoachBarItem
+	mapSideBars := []CoachBarItem{}
 	if ctPlayed > 0 || tPlayed > 0 {
 		ctWR := 0.0
 		if ctPlayed > 0 {
@@ -1596,7 +1683,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 // GetMatchDetail retorna a visão detalhada de 1 partida com auditoria técnica isolada.
 func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rulesetVersion string, sideFilter string) (CoachMatchDetail, error) {
 	activeSide := normalizeSideFilter(sideFilter)
-	db, _, _, err := openReadOnly(dbPath)
+	db, _, _, err := OpenAndInitDB(dbPath)
 	if err != nil {
 		return CoachMatchDetail{}, err
 	}
@@ -1625,7 +1712,7 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 	}
 
 	focusItems := make([]CoachCallout, 0, len(diag.Priorities))
-	var rawMoments []string
+	rawMoments := []string{}
 	for _, p := range diag.Priorities {
 		rc := ruleCopyMap[p.RuleID]
 		ctxCounts := map[string]int{}
@@ -1694,7 +1781,7 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 		})
 	}
 
-	var recs []RecommendationItem
+	recs := []RecommendationItem{}
 	if bundle != nil && bundle.Recommendations != nil {
 		for _, g := range bundle.Recommendations.Groups {
 			short := ruleCopyMap[g.RuleID].short
@@ -1714,7 +1801,9 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 		}
 	}
 
-	var combatNotes, economyNotes, mapNotes []string
+	combatNotes := []string{}
+	economyNotes := []string{}
+	mapNotes := []string{}
 	if bundle != nil {
 		if bundle.CombatSignals != nil {
 			combatNotes = append(combatNotes,
@@ -1747,7 +1836,7 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 	if len(focusItems) > 0 {
 		headline = focusItems[0].Title
 	}
-	var sideBars []CoachBarItem
+	sideBars := []CoachBarItem{}
 	ct := diag.Aggregations.BySide["CT"]
 	tr := diag.Aggregations.BySide["T"]
 	if ct.RoundsPlayed > 0 || tr.RoundsPlayed > 0 {

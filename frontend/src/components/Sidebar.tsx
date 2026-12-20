@@ -2,6 +2,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Crosshair,
+  FolderOpen,
   Gamepad2,
   Home,
   Map as MapIcon,
@@ -22,6 +23,7 @@ interface SidebarProps {
   maps: string[];
   selectedMap: string;
   onSelectMap: (mapName: string) => void;
+  onOpenDataDir?: () => void;
 }
 
 const NAV_ITEMS: { key: CoachSectionKey; label: string; icon: typeof Home }[] = [
@@ -44,6 +46,7 @@ export function Sidebar({
   maps,
   selectedMap,
   onSelectMap,
+  onOpenDataDir,
 }: SidebarProps) {
   return (
     <aside
@@ -141,10 +144,20 @@ export function Sidebar({
       </nav>
 
       {!collapsed && (
-        <div className="border-t border-stone-800/90 px-3 py-2.5">
+        <div className="space-y-2 border-t border-stone-800/90 px-3 py-2.5">
+          {onOpenDataDir && (
+            <button
+              type="button"
+              onClick={onOpenDataDir}
+              className="flex w-full items-center justify-center gap-1.5 rounded-md border border-stone-800 bg-[#1b1917] px-2.5 py-1.5 text-[11px] font-medium text-stone-300 transition-colors hover:border-[#c8a97e]/60 hover:text-[#e6cfab]"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              Abrir pasta de dados
+            </button>
+          )}
           <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/90" />
-            Offline · SQLite local
+            Offline · Nativo Go
           </div>
         </div>
       )}

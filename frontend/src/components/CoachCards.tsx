@@ -28,25 +28,36 @@ const TONE_BAR: Record<CoachTone, string> = {
   neutral: "bg-[#c8a97e]",
 };
 
+function safeTone(tone: CoachTone | undefined): CoachTone {
+  if (tone && tone in TONE_BADGE) return tone;
+  return "neutral";
+}
+
 export function CalloutCard({
   callout,
   onOpenMatch,
 }: {
-  callout: CoachCallout;
+  callout?: CoachCallout | null;
   onOpenMatch?: (sha: string, sid: string, ruleset: string) => void;
 }) {
+  if (!callout) return null;
+  const tone = safeTone(callout.tone);
+  const evidence = Array.isArray(callout.evidenceMoments)
+    ? callout.evidenceMoments
+    : [];
+
   return (
     <div
-      className={`hud-panel rounded-lg border-l-[3px] p-4 ${TONE_BORDER[callout.tone]}`}
+      className={`hud-panel rounded-lg border-l-[3px] p-4 ${TONE_BORDER[tone]}`}
     >
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-bold tracking-tight text-stone-100">
-          {callout.title}
+          {callout.title || "Recomendação"}
         </h3>
         <span
-          className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${TONE_BADGE[callout.tone]}`}
+          className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${TONE_BADGE[tone]}`}
         >
-          {callout.badge}
+          {callout.badge || "Coach"}
         </span>
       </div>
 
@@ -55,13 +66,13 @@ export function CalloutCard({
           <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
             Causa
           </div>
-          <p>{callout.cause}</p>
+          <p>{callout.cause || "—"}</p>
         </div>
         <div className="rounded-md border border-stone-800/90 bg-[#121110]/80 p-2.5">
           <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
             Impacto no round
           </div>
-          <p>{callout.impact}</p>
+          <p>{callout.impact || "—"}</p>
         </div>
       </div>
 
@@ -71,15 +82,15 @@ export function CalloutCard({
           <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#e6cfab]">
             Próxima ação prática
           </span>
-          <span className="text-stone-100">{callout.nextAction}</span>
+          <span className="text-stone-100">{callout.nextAction || "—"}</span>
         </div>
       </div>
 
-      {callout.evidenceMoments && callout.evidenceMoments.length > 0 && (
+      {evidence.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {callout.evidenceMoments.map((m) => (
+          {evidence.map((m, idx) => (
             <span
-              key={m}
+              key={`${m}-${idx}`}
               className="tabular-nums inline-flex items-center gap-1.5 rounded border border-stone-700/80 bg-[#121110] px-2.5 py-1 text-[11px] font-medium text-stone-200"
             >
               {m}
@@ -116,36 +127,39 @@ export function BarGroupCard({
   items,
 }: {
   title: string;
-  items: CoachBarItem[];
+  items?: CoachBarItem[] | null;
 }) {
-  if (items.length === 0) return null;
+  const safeItems = Array.isArray(items) ? items : [];
+  if (safeItems.length === 0) return null;
   return (
     <div className="hud-panel rounded-lg p-4">
       <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-stone-300">
         {title}
       </h3>
       <div className="space-y-3">
-        {items.map((item) => {
-          const lower = item.label.toLowerCase();
+        {safeItems.map((item, idx) => {
+          const label = item?.label ?? "";
+          const lower = label.toLowerCase();
           const isCt = lower.includes("(ct)") || lower.includes("kit ct");
           const isTr = lower.includes("(t)") || lower.includes("(tr)");
           const barClass = isCt
             ? "bg-[#5ea8e6]"
             : isTr
               ? "bg-[#e5a93c]"
-              : TONE_BAR[item.tone];
+              : TONE_BAR[safeTone(item?.tone)];
+          const ratio = Number.isFinite(item?.ratio) ? item.ratio : 0;
           return (
-            <div key={item.label}>
+            <div key={`${label}-${idx}`}>
               <div className="mb-1 flex items-center justify-between text-xs">
-                <span className="text-stone-300">{item.label}</span>
+                <span className="text-stone-300">{label}</span>
                 <span className="tabular-nums font-semibold text-stone-100">
-                  {item.display}
+                  {item?.display ?? "—"}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-sm bg-stone-800/90">
                 <div
                   className={`h-full rounded-sm transition-all ${barClass}`}
-                  style={{ width: `${Math.max(0, Math.min(100, item.ratio * 100))}%` }}
+                  style={{ width: `${Math.max(0, Math.min(100, ratio * 100))}%` }}
                 />
               </div>
             </div>
@@ -156,8 +170,10 @@ export function BarGroupCard({
   );
 }
 
-export function TechnicalAuditDrawer({ audit }: { audit: TechnicalAudit }) {
+export function TechnicalAuditDrawer({ audit }: { audit?: TechnicalAudit | null }) {
   const [open, setOpen] = useState(false);
+  if (!audit) return null;
+  const rawMoments = Array.isArray(audit.rawMoments) ? audit.rawMoments : [];
   return (
     <div className="mt-6 rounded-lg border border-stone-800/90 bg-[#151412]/90">
       <button
@@ -176,15 +192,15 @@ export function TechnicalAuditDrawer({ audit }: { audit: TechnicalAudit }) {
             {audit.payloadKind && <span>Tipo: {audit.payloadKind}</span>}
             {audit.demoSha256 && <span>SHA: {audit.demoSha256.slice(0, 12)}…</span>}
           </div>
-          {audit.rawMoments && audit.rawMoments.length > 0 && (
+          {rawMoments.length > 0 && (
             <div>
               <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-stone-500">
                 Referências brutas (Round / frame)
               </div>
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
-                {audit.rawMoments.map((rm) => (
+                {rawMoments.map((rm, idx) => (
                   <span
-                    key={rm}
+                    key={`${rm}-${idx}`}
                     className="rounded border border-stone-800 bg-[#121110] px-2 py-0.5 text-stone-300"
                   >
                     {rm}

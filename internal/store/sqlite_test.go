@@ -142,6 +142,9 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	if len(detail.TechnicalAudit.RawMoments) != 1 || detail.TechnicalAudit.RawMoments[0] != "Round 13 · frame 90209 · Mid" {
 		t.Fatalf("auditoria técnica deve preservar referência bruta: %+v", detail.TechnicalAudit.RawMoments)
 	}
+	if detail.Recommendations == nil || detail.CombatNotes == nil || detail.EconomyNotes == nil || detail.MapNotes == nil || detail.SideBars == nil || detail.FocusItems == nil {
+		t.Fatalf("slices de GetMatchDetail não devem ser nil (evita JSON null no React): %+v", detail)
+	}
 	detailCT, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0", "ct")
 	if err != nil {
 		t.Fatalf("erro no detalhe CT: %v", err)
@@ -151,105 +154,64 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	}
 }
 
-func writeEmptyFile(t *testing.T, path string) string {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("erro criando diretório %s: %v", filepath.Dir(path), err)
-	}
-	if err := os.WriteFile(path, []byte{}, 0o600); err != nil {
-		t.Fatalf("erro criando arquivo %s: %v", path, err)
-	}
-	abs, err := filepath.Abs(path)
+func TestAutoInitInTempDir(t *testing.T) {
+	baseDir := t.TempDir()
+	dataDir, parsedDir, dbPath, err := EnsureDataLayout(baseDir)
 	if err != nil {
-		t.Fatalf("erro resolvendo abs de %s: %v", path, err)
+		t.Fatalf("erro criando layout de dados: %v", err)
 	}
-	return abs
+	if _, err := os.Stat(parsedDir); err != nil {
+		t.Fatalf("esperava pasta parsed/ criada: %v", err)
+	}
+	status := GetDatabaseStatus(dbPath)
+	if !status.Exists || status.DataDir != dataDir || status.MatchesCount != 0 {
+		t.Fatalf("status inesperado após inicialização automática: %+v", status)
+	}
+	overview, err := GetCoachOverview(dbPath, "", "", "all")
+	if err != nil {
+		t.Fatalf("erro abrindo overview em banco recém-criado: %v", err)
+	}
+	if overview.HasMatches {
+		t.Fatalf("esperava HasMatches=false em banco vazio, obtido %+v", overview)
+	}
 }
 
-func chdirTemp(t *testing.T, dir string) {
-	t.Helper()
-	orig, err := os.Getwd()
+func TestPreferredPlayerPersistence(t *testing.T) {
+	baseDir := t.TempDir()
+	dbPath := filepath.Join(baseDir, DBFileName)
+
+	empty, err := GetPreferredPlayer(dbPath)
 	if err != nil {
-		t.Fatalf("erro obtendo cwd: %v", err)
+		t.Fatalf("erro lendo preferência vazia: %v", err)
 	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("erro mudando cwd para %s: %v", dir, err)
-	}
-	t.Cleanup(func() {
-		_ = os.Chdir(orig)
-	})
-}
-
-func TestResolveDBPathPrecedenceAndErrors(t *testing.T) {
-	root := t.TempDir()
-	sub := filepath.Join(root, "v2")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatalf("erro criando subdiretório: %v", err)
+	if empty.SteamID != "" || empty.Name != "" {
+		t.Fatalf("esperava preferência vazia, obtido: %+v", empty)
 	}
 
-	parentDB := writeEmptyFile(t, filepath.Join(root, ".cs2_agent", "history.db"))
-	localDB := writeEmptyFile(t, filepath.Join(sub, ".cs2_agent", "history.db"))
-	envDB := writeEmptyFile(t, filepath.Join(root, "custom", "env.db"))
-
-	chdirTemp(t, sub)
-
-	// 1. CS2_AGENT_DB tem precedência sobre .cs2_agent/history.db e ../.cs2_agent/history.db
-	t.Setenv(EnvDBPath, envDB)
-	resolved, tried, err := ResolveDBPath("")
+	if err := SetPreferredPlayer(dbPath, "76561198000000123", "Tester"); err != nil {
+		t.Fatalf("erro salvando preferência: %v", err)
+	}
+	got, err := GetPreferredPlayer(dbPath)
 	if err != nil {
-		t.Fatalf("erro inesperado com CS2_AGENT_DB: %v", err)
+		t.Fatalf("erro recarregando preferência: %v", err)
 	}
-	if resolved != envDB {
-		t.Fatalf("esperava %s, obtido %s (tentados: %v)", envDB, resolved, tried)
-	}
-
-	// 2. .cs2_agent/history.db tem precedência sobre ../.cs2_agent/history.db quando CS2_AGENT_DB está vazia
-	t.Setenv(EnvDBPath, "")
-	resolved, tried, err = ResolveDBPath("")
-	if err != nil {
-		t.Fatalf("erro inesperado com DB local: %v", err)
-	}
-	if resolved != localDB {
-		t.Fatalf("esperava %s, obtido %s (tentados: %v)", localDB, resolved, tried)
+	if got.SteamID != "76561198000000123" || got.Name != "Tester" {
+		t.Fatalf("preferência inesperada: %+v", got)
 	}
 
-	// 3. Fallback para ../.cs2_agent/history.db quando roda dentro de subdiretório (ex.: wails dev em v2/)
-	if err := os.Remove(localDB); err != nil {
-		t.Fatalf("erro removendo localDB: %v", err)
+	if err := SetPreferredPlayer(dbPath, "76561198000000456", "Outro"); err != nil {
+		t.Fatalf("erro atualizando preferência: %v", err)
 	}
-	resolved, tried, err = ResolveDBPath("")
-	if err != nil {
-		t.Fatalf("erro inesperado com DB no diretório pai: %v", err)
-	}
-	if resolved != parentDB {
-		t.Fatalf("esperava %s, obtido %s (tentados: %v)", parentDB, resolved, tried)
+	updated, err := GetPreferredPlayer(dbPath)
+	if err != nil || updated.SteamID != "76561198000000456" || updated.Name != "Outro" {
+		t.Fatalf("atualização de preferência inesperada: %+v (err=%v)", updated, err)
 	}
 
-	// 4. Nenhum arquivo existe -> erro claro listando todos os caminhos tentados
-	if err := os.Remove(parentDB); err != nil {
-		t.Fatalf("erro removendo parentDB: %v", err)
+	if err := SetPreferredPlayer(dbPath, "", ""); err != nil {
+		t.Fatalf("erro limpando preferência: %v", err)
 	}
-	missingEnv := filepath.Join(root, "inexistente", "env.db")
-	t.Setenv(EnvDBPath, missingEnv)
-
-	_, tried, err = ResolveDBPath("")
-	if err == nil {
-		t.Fatal("esperava erro quando nenhum banco existe")
-	}
-	if len(tried) != 3 {
-		t.Fatalf("esperava 3 caminhos tentados, obtido %d: %v", len(tried), tried)
-	}
-	for _, p := range []string{missingEnv, localDB, parentDB} {
-		if !strings.Contains(err.Error(), p) {
-			t.Fatalf("mensagem de erro não contém '%s': %s", p, err.Error())
-		}
-	}
-
-	status := GetDatabaseStatus("")
-	if status.Exists {
-		t.Fatalf("esperava Exists=false, obtido %+v", status)
-	}
-	if len(status.TriedPaths) != 3 {
-		t.Fatalf("esperava TriedPaths com 3 entradas, obtido %+v", status.TriedPaths)
+	cleared, err := GetPreferredPlayer(dbPath)
+	if err != nil || cleared.SteamID != "" {
+		t.Fatalf("esperava preferência limpa, obtido: %+v (err=%v)", cleared, err)
 	}
 }

@@ -1,0 +1,540 @@
+package parser
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"sort"
+	"strconv"
+	"strings"
+
+	demoinfocs "github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/common"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/events"
+	"github.com/markus-wa/demoinfocs-golang/v5/pkg/demoinfocs/msg"
+)
+
+// NativeSchemaVersion identifica o formato JSON nativo salvo em parsed/<sha256>.json.
+const NativeSchemaVersion = "2.0.0-native"
+
+// ParsedEvidence registra uma ocorrência bruta extraída diretamente da demo.
+type ParsedEvidence struct {
+	Round   int    `json:"round"`
+	Tick    int    `json:"tick"`
+	Context string `json:"context"`
+}
+
+// ParsedPlayer consolida métricas reais por jogador na partida.
+type ParsedPlayer struct {
+	SteamID64         string           `json:"steamid64"`
+	Name              string           `json:"name"`
+	RoundsPlayed      int              `json:"rounds_played"`
+	RoundsWon         int              `json:"rounds_won"`
+	RoundsLost        int              `json:"rounds_lost"`
+	CTRoundsPlayed    int              `json:"ct_rounds_played"`
+	CTRoundsWon       int              `json:"ct_rounds_won"`
+	CTKills           int              `json:"ct_kills"`
+	CTDeaths          int              `json:"ct_deaths"`
+	CTAssists         int              `json:"ct_assists"`
+	CTOpeningKills    int              `json:"ct_opening_kills"`
+	CTOpeningDeaths   int              `json:"ct_opening_deaths"`
+	TRRoundsPlayed    int              `json:"tr_rounds_played"`
+	TRRoundsWon       int              `json:"tr_rounds_won"`
+	TRKills           int              `json:"tr_kills"`
+	TRDeaths          int              `json:"tr_deaths"`
+	TRAssists         int              `json:"tr_assists"`
+	TROpeningKills    int              `json:"tr_opening_kills"`
+	TROpeningDeaths   int              `json:"tr_opening_deaths"`
+	Kills             int              `json:"kills"`
+	Deaths            int              `json:"deaths"`
+	Assists           int              `json:"assists"`
+	Headshots         int              `json:"headshots"`
+	DamageDealt       int              `json:"damage_dealt"`
+	DamageTaken       int              `json:"damage_taken"`
+	HitsTotal         int              `json:"hits_total"`
+	HeadHits          int              `json:"head_hits"`
+	LegHits           int              `json:"leg_hits"`
+	CTBuyRounds       int              `json:"ct_buy_rounds"`
+	CTKitRounds       int              `json:"ct_kit_rounds"`
+	ZeroTeamKitRounds int              `json:"zero_team_kit_rounds"`
+	EconRounds        int              `json:"econ_rounds"`
+	MisalignedBuys    int              `json:"misaligned_buys"`
+	TotalSpent        int              `json:"total_spent"`
+	DeathsWithUtility int              `json:"deaths_with_utility"`
+	FlashLost         int              `json:"flash_lost"`
+	SmokeLost         int              `json:"smoke_lost"`
+	MolotovLost       int              `json:"molotov_lost"`
+	HELost            int              `json:"he_lost"`
+	UntradedDeaths    int              `json:"untraded_deaths"`
+	ZoneDeaths        map[string]int   `json:"zone_deaths,omitempty"`
+	ZoneUntraded      map[string]int   `json:"zone_untraded,omitempty"`
+	TradeEvidence     []ParsedEvidence `json:"trade_evidence,omitempty"`
+	OpeningEvidence   []ParsedEvidence `json:"opening_evidence,omitempty"`
+}
+
+// ParsedDemo representa o resultado estruturado completo da ingestão nativa em Go.
+type ParsedDemo struct {
+	SchemaVersion string         `json:"schema_version"`
+	DemoSHA256    string         `json:"demo_sha256"`
+	SourceFile    string         `json:"source_file"`
+	Map           string         `json:"map"`
+	Tickrate      float64        `json:"tickrate"`
+	RoundsTotal   int            `json:"rounds_total"`
+	ScoreCT       int            `json:"score_ct"`
+	ScoreTR       int            `json:"score_tr"`
+	SitePlants    map[string]int `json:"site_plants,omitempty"`
+	Players       []ParsedPlayer `json:"players"`
+}
+
+type pendingDeath struct {
+	victimID uint64
+	killerID uint64
+	team     common.Team
+	round    int
+	tick     int
+	zone     string
+	traded   bool
+}
+
+func sha256File(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func sanitizeParseError(fileName string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, demoinfocs.ErrInvalidFileType) {
+		return fmt.Errorf("arquivo '%s' não é uma demo válida de CS2", fileName)
+	}
+	if errors.Is(err, demoinfocs.ErrUnexpectedEndOfDemo) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("demo '%s' parece inválida ou truncada (sem rounds válidos)", fileName)
+	}
+	raw := strings.TrimSpace(err.Error())
+	lower := strings.ToLower(raw)
+	if strings.Contains(raw, "\n") || strings.Contains(lower, "goroutine") || strings.Contains(lower, "panic") || strings.Contains(lower, "runtime error") {
+		log.Printf("[parser] falha interna ao processar '%s': %s", fileName, raw)
+		return fmt.Errorf("falha ao decodificar entidades da demo '%s' (formato/patch incompatível com o parser atual)", fileName)
+	}
+	return fmt.Errorf("erro ao processar demo '%s': %s", fileName, raw)
+}
+
+// ParseDemoFile descompacta (se necessário) e processa a demo nativamente com demoinfocs-golang/v5.
+func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
+	fileName := filepath.Base(strings.TrimSpace(srcPath))
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[parser] panic recuperado ao decodificar '%s': %v\n%s", fileName, r, string(debug.Stack()))
+			parsed = nil
+			retErr = fmt.Errorf("falha ao decodificar entidades da demo '%s' (formato/patch incompatível com o parser atual)", fileName)
+		}
+	}()
+
+	demPath, cleanup, err := ExtractDemoToTemp(srcPath)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+
+	sha, err := sha256File(demPath)
+	if err != nil {
+		return nil, fmt.Errorf("erro ao calcular SHA-256 de '%s': %w", fileName, err)
+	}
+
+	f, err := os.Open(demPath)
+	if err != nil {
+		return nil, fmt.Errorf("erro ao abrir '%s': %w", fileName, err)
+	}
+	defer f.Close()
+
+	p := demoinfocs.NewParser(f)
+	defer p.Close()
+
+	result := &ParsedDemo{
+		SchemaVersion: NativeSchemaVersion,
+		DemoSHA256:    sha,
+		SourceFile:    fileName,
+		SitePlants:    map[string]int{},
+	}
+
+	p.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
+		if result.Map == "" && m != nil {
+			result.Map = strings.TrimSpace(m.GetMapName())
+		}
+	})
+	p.RegisterNetMessageHandler(func(m *msg.CSVCMsg_ServerInfo) {
+		if result.Map == "" && m != nil {
+			result.Map = strings.TrimSpace(m.GetMapName())
+		}
+	})
+
+	playersMap := map[uint64]*ParsedPlayer{}
+	roundTeam := map[uint64]common.Team{}
+	roundNum := 0
+	openingRecorded := false
+	var pending []pendingDeath
+
+	getPlayer := func(pl *common.Player) *ParsedPlayer {
+		if pl == nil || pl.IsBot || pl.SteamID64 == 0 {
+			return nil
+		}
+		acc, ok := playersMap[pl.SteamID64]
+		if !ok {
+			acc = &ParsedPlayer{
+				SteamID64:    strconv.FormatUint(pl.SteamID64, 10),
+				Name:         strings.TrimSpace(pl.Name),
+				ZoneDeaths:   map[string]int{},
+				ZoneUntraded: map[string]int{},
+			}
+			playersMap[pl.SteamID64] = acc
+		} else if acc.Name == "" && strings.TrimSpace(pl.Name) != "" {
+			acc.Name = strings.TrimSpace(pl.Name)
+		}
+		return acc
+	}
+
+	flushPendingTrades := func() {
+		for _, pd := range pending {
+			if pd.traded {
+				continue
+			}
+			if acc, ok := playersMap[pd.victimID]; ok {
+				acc.UntradedDeaths++
+				if pd.zone != "" {
+					acc.ZoneUntraded[pd.zone]++
+				}
+				acc.TradeEvidence = append(acc.TradeEvidence, ParsedEvidence{
+					Round:   pd.round,
+					Tick:    pd.tick,
+					Context: pd.zone,
+				})
+			}
+		}
+		pending = nil
+	}
+
+	p.RegisterEventHandler(func(e events.RoundFreezetimeEnd) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() {
+			return
+		}
+		roundNum++
+		openingRecorded = false
+		roundTeam = map[uint64]common.Team{}
+
+		var ctEquipSum, ctCount, ctKits int
+		var trEquipSum, trCount int
+		ctPlayers := []*common.Player{}
+		trPlayers := []*common.Player{}
+
+		for _, pl := range gs.Participants().Playing() {
+			if pl == nil || pl.IsBot || pl.SteamID64 == 0 {
+				continue
+			}
+			acc := getPlayer(pl)
+			if acc == nil {
+				continue
+			}
+			roundTeam[pl.SteamID64] = pl.Team
+			acc.RoundsPlayed++
+			acc.TotalSpent += pl.MoneySpentThisRound()
+			equip := pl.EquipmentValueCurrent()
+
+			if pl.Team == common.TeamCounterTerrorists {
+				acc.CTRoundsPlayed++
+				ctEquipSum += equip
+				ctCount++
+				if pl.HasDefuseKit() {
+					ctKits++
+				}
+				ctPlayers = append(ctPlayers, pl)
+			} else if pl.Team == common.TeamTerrorists {
+				acc.TRRoundsPlayed++
+				trEquipSum += equip
+				trCount++
+				trPlayers = append(trPlayers, pl)
+			}
+		}
+
+		// Disciplina de Kit CT e alinhamento básico de compra por time.
+		if ctCount > 0 {
+			avgCT := float64(ctEquipSum) / float64(ctCount)
+			isBuy := avgCT >= 2500
+			for _, pl := range ctPlayers {
+				acc := getPlayer(pl)
+				if acc == nil {
+					continue
+				}
+				if isBuy {
+					acc.CTBuyRounds++
+					if pl.HasDefuseKit() {
+						acc.CTKitRounds++
+					}
+					if ctKits == 0 {
+						acc.ZeroTeamKitRounds++
+					}
+				}
+				if avgCT >= 3200 || avgCT <= 1500 {
+					acc.EconRounds++
+					ev := float64(pl.EquipmentValueCurrent())
+					if (avgCT >= 3200 && ev < 1600) || (avgCT <= 1500 && ev >= 3200) {
+						acc.MisalignedBuys++
+					}
+				}
+			}
+		}
+		if trCount > 0 {
+			avgTR := float64(trEquipSum) / float64(trCount)
+			if avgTR >= 3200 || avgTR <= 1500 {
+				for _, pl := range trPlayers {
+					acc := getPlayer(pl)
+					if acc == nil {
+						continue
+					}
+					acc.EconRounds++
+					ev := float64(pl.EquipmentValueCurrent())
+					if (avgTR >= 3200 && ev < 1600) || (avgTR <= 1500 && ev >= 3200) {
+						acc.MisalignedBuys++
+					}
+				}
+			}
+		}
+	})
+
+	p.RegisterEventHandler(func(e events.PlayerHurt) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() || roundNum == 0 {
+			return
+		}
+		if e.Attacker == nil || e.Player == nil || e.Attacker.Team == e.Player.Team {
+			return
+		}
+		dmg := e.HealthDamageTaken
+		if dmg <= 0 {
+			dmg = e.HealthDamage
+		}
+		if att := getPlayer(e.Attacker); att != nil {
+			att.DamageDealt += dmg
+			att.HitsTotal++
+			switch e.HitGroup {
+			case events.HitGroupHead:
+				att.HeadHits++
+			case events.HitGroupLeftLeg, events.HitGroupRightLeg:
+				att.LegHits++
+			}
+		}
+		if vic := getPlayer(e.Player); vic != nil {
+			vic.DamageTaken += dmg
+		}
+	})
+
+	p.RegisterEventHandler(func(e events.Kill) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() || roundNum == 0 {
+			return
+		}
+		tick := gs.IngameTick()
+		tr := p.TickRate()
+		if tr <= 0 {
+			tr = 64
+		}
+		tradeWindow := int(tr * 4)
+
+		killer := getPlayer(e.Killer)
+		victim := getPlayer(e.Victim)
+		assister := getPlayer(e.Assister)
+
+		if e.Killer != nil && !e.Killer.IsBot {
+			if killer != nil {
+				killer.Kills++
+				if e.IsHeadshot {
+					killer.Headshots++
+				}
+				if e.Killer.Team == common.TeamCounterTerrorists {
+					killer.CTKills++
+				} else if e.Killer.Team == common.TeamTerrorists {
+					killer.TRKills++
+				}
+			}
+		}
+		if e.Assister != nil && !e.Assister.IsBot && assister != nil {
+			assister.Assists++
+			if e.Assister.Team == common.TeamCounterTerrorists {
+				assister.CTAssists++
+			} else if e.Assister.Team == common.TeamTerrorists {
+				assister.TRAssists++
+			}
+		}
+
+		// Marca mortes anteriores como trocadas quando o assassino cai em até 4s.
+		if e.Victim != nil && e.Victim.SteamID64 != 0 {
+			for i := range pending {
+				if !pending[i].traded && pending[i].killerID == e.Victim.SteamID64 && tick-pending[i].tick <= tradeWindow {
+					if e.Killer == nil || e.Killer.Team == pending[i].team {
+						pending[i].traded = true
+					}
+				}
+			}
+		}
+
+		if e.Victim != nil && victim != nil {
+			victim.Deaths++
+			zone := strings.TrimSpace(e.Victim.LastPlaceName())
+			if zone != "" {
+				victim.ZoneDeaths[zone]++
+			}
+			if e.Victim.Team == common.TeamCounterTerrorists {
+				victim.CTDeaths++
+			} else if e.Victim.Team == common.TeamTerrorists {
+				victim.TRDeaths++
+			}
+
+			// Utilitárias carregadas na morte.
+			hasUtil := false
+			for _, w := range e.Victim.Weapons() {
+				if w == nil {
+					continue
+				}
+				switch w.Type {
+				case common.EqFlash:
+					victim.FlashLost++
+					hasUtil = true
+				case common.EqSmoke:
+					victim.SmokeLost++
+					hasUtil = true
+				case common.EqMolotov, common.EqIncendiary:
+					victim.MolotovLost++
+					hasUtil = true
+				case common.EqHE:
+					victim.HELost++
+					hasUtil = true
+				}
+			}
+			if hasUtil {
+				victim.DeathsWithUtility++
+			}
+
+			if e.Killer != nil && e.Killer.SteamID64 != 0 && e.Killer.Team != e.Victim.Team {
+				pending = append(pending, pendingDeath{
+					victimID: e.Victim.SteamID64,
+					killerID: e.Killer.SteamID64,
+					team:     e.Victim.Team,
+					round:    roundNum,
+					tick:     tick,
+					zone:     zone,
+				})
+			}
+		}
+
+		if !openingRecorded && e.Killer != nil && e.Victim != nil && e.Killer.Team != e.Victim.Team {
+			openingRecorded = true
+			if killer != nil {
+				if e.Killer.Team == common.TeamCounterTerrorists {
+					killer.CTOpeningKills++
+				} else if e.Killer.Team == common.TeamTerrorists {
+					killer.TROpeningKills++
+				}
+			}
+			if victim != nil {
+				ctx := strings.TrimSpace(e.Victim.LastPlaceName())
+				if e.Victim.Team == common.TeamCounterTerrorists {
+					victim.CTOpeningDeaths++
+				} else if e.Victim.Team == common.TeamTerrorists {
+					victim.TROpeningDeaths++
+				}
+				victim.OpeningEvidence = append(victim.OpeningEvidence, ParsedEvidence{
+					Round:   roundNum,
+					Tick:    tick,
+					Context: ctx,
+				})
+			}
+		}
+	})
+
+	p.RegisterEventHandler(func(e events.BombPlanted) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() {
+			return
+		}
+		site := strings.ToUpper(strings.TrimSpace(string(e.Site)))
+		if site == "A" || site == "B" {
+			result.SitePlants[site]++
+		}
+	})
+
+	p.RegisterEventHandler(func(e events.RoundEnd) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() || roundNum == 0 {
+			return
+		}
+		flushPendingTrades()
+		result.RoundsTotal++
+		if e.Winner == common.TeamCounterTerrorists {
+			result.ScoreCT++
+		} else if e.Winner == common.TeamTerrorists {
+			result.ScoreTR++
+		}
+		for sid, team := range roundTeam {
+			acc, ok := playersMap[sid]
+			if !ok {
+				continue
+			}
+			if team == e.Winner {
+				acc.RoundsWon++
+				if team == common.TeamCounterTerrorists {
+					acc.CTRoundsWon++
+				} else if team == common.TeamTerrorists {
+					acc.TRRoundsWon++
+				}
+			} else if e.Winner == common.TeamCounterTerrorists || e.Winner == common.TeamTerrorists {
+				acc.RoundsLost++
+			}
+		}
+	})
+
+	parseErr := p.ParseToEnd()
+	flushPendingTrades()
+	if parseErr != nil && !errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) {
+		return nil, sanitizeParseError(fileName, parseErr)
+	}
+	if parseErr != nil && errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) && result.RoundsTotal == 0 {
+		return nil, fmt.Errorf("demo '%s' parece inválida ou truncada (sem rounds válidos)", fileName)
+	}
+
+	if result.Map == "" {
+		result.Map = "mapa_desconhecido"
+	}
+	result.Tickrate = p.TickRate()
+	if result.Tickrate <= 0 {
+		result.Tickrate = 64
+	}
+
+	players := make([]ParsedPlayer, 0, len(playersMap))
+	for _, acc := range playersMap {
+		if acc.RoundsPlayed == 0 && acc.Kills == 0 && acc.Deaths == 0 {
+			continue
+		}
+		players = append(players, *acc)
+	}
+	sort.Slice(players, func(i, j int) bool {
+		return players[i].SteamID64 < players[j].SteamID64
+	})
+	result.Players = players
+	return result, nil
+}
