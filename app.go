@@ -134,3 +134,18 @@ func (a *App) SelectDemoDirectory() (string, error) {
 func (a *App) ScanDemosInDirectory(dirPath string) ([]parser.DemoFileEntry, error) {
 	return parser.ScanDemoDirectory(dirPath, 3)
 }
+
+// ListTactics retorna o playbook de táticas filtrado por mapa, lado e categoria.
+func (a *App) ListTactics(mapFilter string, sideFilter string, categoryFilter string) ([]store.Tactic, error) {
+	return store.ListTactics(a.dbPath, mapFilter, sideFilter, categoryFilter)
+}
+
+// SaveTactic cria ou atualiza uma tática no playbook offline (marcando is_custom = 1).
+func (a *App) SaveTactic(input store.TacticInput) (store.Tactic, error) {
+	return store.SaveTactic(a.dbPath, input)
+}
+
+// DeleteTactic exclui uma tática do playbook offline pelo ID.
+func (a *App) DeleteTactic(id int64) error {
+	return store.DeleteTactic(a.dbPath, id)
+}

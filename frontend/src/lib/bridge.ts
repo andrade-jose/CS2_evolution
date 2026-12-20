@@ -8,6 +8,8 @@ import type {
   IngestResult,
   PreferredPlayer,
   SideFilter,
+  Tactic,
+  TacticInput,
 } from "../types/coach";
 
 interface WailsAppBindings {
@@ -15,6 +17,13 @@ interface WailsAppBindings {
   SetDatabasePath: (path: string) => Promise<DatabaseStatus>;
   GetPreferredPlayer: () => Promise<PreferredPlayer>;
   SetPreferredPlayer: (steamID: string, displayName: string) => Promise<void>;
+  ListTactics: (
+    mapFilter: string,
+    sideFilter: string,
+    categoryFilter: string
+  ) => Promise<Tactic[]>;
+  SaveTactic: (input: TacticInput) => Promise<Tactic>;
+  DeleteTactic: (id: number) => Promise<void>;
   GetCoachOverview: (
     selectedSteamID: string,
     mapName: string,
@@ -228,4 +237,33 @@ export async function setPreferredPlayer(
   } catch {
     // Silencia falha de persistência de preferência para não interromper a UI.
   }
+}
+
+export async function listTactics(
+  mapFilter = "",
+  sideFilter = "",
+  categoryFilter = ""
+): Promise<Tactic[]> {
+  const app = getWailsApp();
+  if (!app?.ListTactics) {
+    return [];
+  }
+  const res = await app.ListTactics(mapFilter, sideFilter, categoryFilter);
+  return Array.isArray(res) ? res : [];
+}
+
+export async function saveTactic(input: TacticInput): Promise<Tactic> {
+  const app = getWailsApp();
+  if (!app?.SaveTactic) {
+    throw new Error("Salvar tática está disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.SaveTactic(input);
+}
+
+export async function deleteTactic(id: number): Promise<void> {
+  const app = getWailsApp();
+  if (!app?.DeleteTactic) {
+    throw new Error("Excluir tática está disponível apenas dentro do app desktop (Wails).");
+  }
+  await app.DeleteTactic(id);
 }

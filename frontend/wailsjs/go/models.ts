@@ -680,6 +680,68 @@ export namespace store {
 	    }
 	}
 	
+	export class Tactic {
+	    id: number;
+	    map: string;
+	    side: string;
+	    category: string;
+	    title: string;
+	    summary: string;
+	    positions: string;
+	    spawnNotes: string;
+	    utilityNotes: string;
+	    isCustom: boolean;
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Tactic(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.map = source["map"];
+	        this.side = source["side"];
+	        this.category = source["category"];
+	        this.title = source["title"];
+	        this.summary = source["summary"];
+	        this.positions = source["positions"];
+	        this.spawnNotes = source["spawnNotes"];
+	        this.utilityNotes = source["utilityNotes"];
+	        this.isCustom = source["isCustom"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
+	export class TacticInput {
+	    id: number;
+	    map: string;
+	    side: string;
+	    category: string;
+	    title: string;
+	    summary: string;
+	    positions: string;
+	    spawnNotes: string;
+	    utilityNotes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TacticInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.map = source["map"];
+	        this.side = source["side"];
+	        this.category = source["category"];
+	        this.title = source["title"];
+	        this.summary = source["summary"];
+	        this.positions = source["positions"];
+	        this.spawnNotes = source["spawnNotes"];
+	        this.utilityNotes = source["utilityNotes"];
+	    }
+	}
 	
 	
 

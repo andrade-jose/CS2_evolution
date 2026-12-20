@@ -3,6 +3,8 @@
 import {store} from '../models';
 import {parser} from '../models';
 
+export function DeleteTactic(arg1:number):Promise<void>;
+
 export function GetCoachOverview(arg1:string,arg2:string,arg3:string):Promise<store.CoachOverview>;
 
 export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
@@ -17,9 +19,13 @@ export function ImportDemoFile(arg1:string):Promise<store.IngestResult>;
 
 export function InspectDemoPath(arg1:string):Promise<parser.DemoInspection>;
 
+export function ListTactics(arg1:string,arg2:string,arg3:string):Promise<Array<store.Tactic>>;
+
 export function OpenDataDir():Promise<void>;
 
 export function OpenExternalURL(arg1:string):Promise<void>;
+
+export function SaveTactic(arg1:store.TacticInput):Promise<store.Tactic>;
 
 export function ScanDemosInDirectory(arg1:string):Promise<Array<parser.DemoFileEntry>>;
 

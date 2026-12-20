@@ -22,6 +22,7 @@ import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/Co
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { MapSchematic } from "./components/MapSchematic";
 import { Sidebar } from "./components/Sidebar";
+import { TacticsView } from "./components/TacticsView";
 import {
   CtShieldIcon,
   DefuseKitIcon,
@@ -489,6 +490,10 @@ export default function App() {
             resetKey={`${section}-${detailRef?.sha ?? ""}-${selectedSteamId}-${selectedMap}-${selectedSide}`}
             onBackToMatches={handleBackToMatches}
           >
+          {section === "taticas" ? (
+            <TacticsView defaultMap={selectedMap} />
+          ) : (
+          <>
           {activePlayerReady && overview && (
             <header className="hud-panel flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-2.5">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1715,6 +1720,8 @@ export default function App() {
                 </div>
               )}
             </>
+          )}
+          </>
           )}
           </ErrorBoundary>
         </div>

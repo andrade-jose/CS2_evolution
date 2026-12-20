@@ -396,3 +396,48 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
   3. **Persistência do jogador selecionado:** criada a tabela `app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)` em `OpenAndInitDB`, com helpers `GetPreferredPlayer` / `SetPreferredPlayer` no Go e bindings correspondentes em `app.go`. O frontend restaura automaticamente o `focus_steamid` salvo ao abrir (limpando caso não exista mais nas partidas) e atualiza a preferência a cada troca.
   4. **Clareza de escopo (`ScopeBadge`):** adicionado selo explícito no topo de **Visão Geral**, **Combate & Mira** e **Economia & Granadas** exibindo `Escopo: X partida(s) · Lado: Geral|CT|TR · Mapa: Todos|<mapa>`.
 - **Consequências:** Navegação estável no detalhe de partidas, continuidade da identidade do jogador entre sessões e leitura inequívoca do recorte estatístico ativo.
+
+---
+
+## DEC-035: Aba de Táticas (Playbook independente com seed + CRUD no SQLite)
+- **Data:** 2026-12-20
+- **Status:** Aprovada / Planejada
+- **Contexto:** Além da revisão retrospectiva de partidas, jogadores evoluem mais rápido quando consultam e mantêm um playbook tático organizado por mapa e situação sem depender de conexão externa ou de importar novas demos.
+- **Decisão:**
+  1. Criar um módulo offline independente de **Táticas (Playbook)** apoiado em nova tabela **`tactics`** no SQLite oficial (`%APPDATA%\CS2Evolution\history.db`).
+  2. Popular dados base (*seed*) organizados por **mapa**, **lado** (`CT` / `TR`) e **categoria** (`Default`, `Spawn`, `Execute`, `Rush`, `Retake`, `Eco/Force`).
+  3. Disponibilizar **CRUD completo** na interface para o usuário criar, editar e excluir suas próprias táticas personalizadas (preservando o funcionamento 100% offline e sem acoplar à ingestão de `.dem`).
+- **Consequências:** O app deixa de ser apenas reativo pós-jogo e passa a funcionar também como caderno tático vivo antes das partidas.
+
+---
+
+## DEC-036: Perfil de jogador em 2 dimensões (afinidade automática + flag manual `IGL/Capitão`)
+- **Data:** 2026-12-20
+- **Status:** Aprovada / Planejada
+- **Contexto:** Classificações rígidas de papel costumam errar em partidas de matchmaking/FACEIT e o papel de `IGL/Capitão` não é excludente nem detectável com segurança apenas por eventos de `.dem` (exige contexto de chamada/voz).
+- **Decisão:**
+  1. **Dimensão 1 — Afinidade automática via demos:** calcular deterministicamente o grau de proximidade entre **`AWPer`**, **`Rifler`** e **`Suporte`** com base em métricas reais das demos (uso de armas, suporte com utilitárias/flash, aberturas e trocas), conectando o perfil diretamente ao **Plano de Treino**.
+  2. **Dimensão 2 — Flag manual opcional `IGL/Capitão`:** armazenar como preferência opcional do usuário em `app_settings` (independente e acumulável com `AWPer`/`Rifler`/`Suporte`), sem tentar inferir liderança automaticamente a partir da demo.
+- **Consequências:** Recomendações de treino ficam mais aderentes ao estilo real do jogador sem gerar rótulos enganosos ou falsos positivos.
+
+---
+
+## DEC-037: Mapa de dano por região do corpo (`HitGroup`) em `Combate & Mira`
+- **Data:** 2026-12-20
+- **Status:** Aprovada / Planejada
+- **Contexto:** Apenas `HS%` agregado não mostra com clareza se o jogador erra o *crosshair placement* acertando mais peito, estômago, braços ou pernas — e misturar dano de granada/molotov/queda distorce a leitura de mira.
+- **Decisão:**
+  1. Ampliar a leitura de `events.PlayerHurt` no parser nativo (`internal/parser/native.go`) para contabilizar **`Head`**, **`Chest`**, **`Stomach`**, **`Arms`** e **`Legs`**, filtrando **exclusivamente armas de fogo** (descartando granadas, molotov/incendiária, faca e dano de ambiente/queda).
+  2. Renderizar em **Combate & Mira** uma **silhueta SVG autoral offline** com as porcentagens por região e suporte completo ao filtro de lado (**`Geral` | `CT` | `TR`**).
+- **Consequências:** Diagnóstico visual imediato de altura de mira e consistência de spray, sem assets externos e sem poluição por dano não balístico.
+
+---
+
+## DEC-038: Evolução do motor de análise (impacto real de utilitárias/flash e fases do round)
+- **Data:** 2026-12-20
+- **Status:** Aprovada / Planejada
+- **Contexto:** Contar apenas granadas perdidas na morte não diferencia quem realmente cria espaço com flashes/utilitárias de quem desperdiça recursos; igualmente, somar todas as mortes sem separar o relógio do round mistura erros de controle inicial com rotações ou pós-plant.
+- **Decisão:**
+  1. **Impacto real de utilitárias/flash:** expandir o motor nativo para medir **`enemies_flashed`**, **`team_flashed`** (incluindo duração/assistências de flash quando disponíveis) em conjunto com as sobras de utilitárias na morte.
+  2. **Fases do round:** segmentar mortes e duelos por janela temporal do round — **Início (`1:55–1:35`)**, **Meio (`1:35–0:50`)** e **Final (`0:50–0:00`)** — para isolar erros de abertura, decisões de mid-round e disciplina de endgame/post-plant.
+- **Consequências:** Análises mais profundas e acionáveis, separando claramente qualidade de utilitária e tomada de decisão em cada etapa do round.

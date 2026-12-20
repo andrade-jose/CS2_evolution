@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"cs2evolution/internal/parser"
 
@@ -478,6 +479,20 @@ CREATE TABLE IF NOT EXISTS app_settings (
 	key TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tactics (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	map TEXT NOT NULL,
+	side TEXT NOT NULL,
+	category TEXT NOT NULL,
+	title TEXT NOT NULL,
+	summary TEXT NOT NULL,
+	positions TEXT NOT NULL,
+	spawn_notes TEXT NOT NULL DEFAULT '',
+	utility_notes TEXT NOT NULL DEFAULT '',
+	is_custom INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL
+);
 `
 
 const (
@@ -567,6 +582,8 @@ func EnsureDataLayout(baseDir string) (string, string, string, error) {
 	return dir, parsedDir, filepath.Join(dir, DBFileName), nil
 }
 
+var dbInitMu sync.Mutex
+
 // OpenAndInitDB abre o SQLite oficial (ou caminho explícito em testes) criando pastas e tabelas automaticamente.
 func OpenAndInitDB(dbPath string) (*sql.DB, string, string, error) {
 	var dataDir, target string
@@ -588,9 +605,28 @@ func OpenAndInitDB(dbPath string) (*sql.DB, string, string, error) {
 	if err != nil {
 		return nil, dataDir, target, fmt.Errorf("falha ao abrir SQLite '%s': %w", target, err)
 	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	if _, err := db.Exec("PRAGMA busy_timeout = 5000;"); err != nil {
+		_ = db.Close()
+		return nil, dataDir, target, fmt.Errorf("falha ao configurar busy_timeout no SQLite '%s': %w", target, err)
+	}
+
+	dbInitMu.Lock()
+	defer dbInitMu.Unlock()
+
+	if _, err := db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
+		_ = db.Close()
+		return nil, dataDir, target, fmt.Errorf("falha ao configurar WAL no SQLite '%s': %w", target, err)
+	}
 	if _, err := db.Exec(matchesSchemaSQL); err != nil {
 		_ = db.Close()
 		return nil, dataDir, target, fmt.Errorf("falha ao inicializar esquema SQLite '%s': %w", target, err)
+	}
+	if err := ensureTacticsSeeded(db); err != nil {
+		_ = db.Close()
+		return nil, dataDir, target, fmt.Errorf("falha ao popular playbook de táticas '%s': %w", target, err)
 	}
 	return db, dataDir, target, nil
 }

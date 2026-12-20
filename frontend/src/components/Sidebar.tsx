@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   Crosshair,
@@ -33,6 +34,7 @@ const NAV_ITEMS: { key: CoachSectionKey; label: string; icon: typeof Home }[] = 
   { key: "economia", label: "Economia & Granadas", icon: PiggyBank },
   { key: "partidas", label: "Partidas", icon: Gamepad2 },
   { key: "mapa", label: "Leitura de Mapa", icon: MapIcon },
+  { key: "taticas", label: "Táticas", icon: BookOpen },
 ];
 
 export function Sidebar({

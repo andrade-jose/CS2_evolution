@@ -4,7 +4,45 @@ export type CoachSectionKey =
   | "combate"
   | "economia"
   | "partidas"
-  | "mapa";
+  | "mapa"
+  | "taticas";
+
+export type TacticSide = "CT" | "TR";
+
+export type TacticCategory =
+  | "Default"
+  | "Spawn"
+  | "Execute"
+  | "Rush"
+  | "Retake"
+  | "Eco/Force";
+
+export interface Tactic {
+  id: number;
+  map: string;
+  side: TacticSide;
+  category: TacticCategory;
+  title: string;
+  summary: string;
+  positions: string;
+  spawnNotes: string;
+  utilityNotes: string;
+  isCustom: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TacticInput {
+  id: number;
+  map: string;
+  side: TacticSide;
+  category: TacticCategory;
+  title: string;
+  summary: string;
+  positions: string;
+  spawnNotes: string;
+  utilityNotes: string;
+}
 
 export type CoachTone = "priority" | "attention" | "ok" | "neutral";
 
