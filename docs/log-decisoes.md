@@ -459,5 +459,27 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
      - `HitGroupBodyCard` (`frontend/src/components/HitGroupBodyCard.tsx`): silhueta SVG minimalista offline na paleta carvão/bronze colorida por intensidade, barras com `% de acertos` e `% de dano` e insight curto de altura de mira (em **Combate & Mira**).
      - `RoundPhasesCard` (`frontend/src/components/RoundPhasesCard.tsx`): abates, mortes, saldo e resumo entre `Início`, `Meio` e `Fim` (em **Combate & Mira**).
      - Card compacto **Flash & Utilitárias** em **Economia & Granadas** exibindo inimigos cegos, aliados cegos, assistências de flash e sobras na morte.
-  5. **Validação:** `go test -v ./...` (`TestClassifyHitGroupAndFirearmFilter`, `TestClassifyRoundPhase`, `TestLegacyJSONFallbackSafe` e `TestHitGroupFlashAndRoundPhasesAggregation`) e `npm --prefix frontend run build` (`tsc --noEmit && vite build`) executados e aprovados.
-- **Consequências:** Diagnóstico visual mais preciso de altura de mira, impacto real de utilitárias e desempenho por fase do round, mantendo retrocompatibilidade total com o histórico já salvo.
+  5. **Limpeza de histórico e importação em lote de pasta (`internal/store/sqlite.go`, `internal/store/ingest.go`, `app.go`, `frontend/src/App.tsx`):**
+     - `ClearMatchHistory(keepPreferences bool)`: apaga os registros de `matches` e os arquivos JSON em `parsed/`, respeitando `dbInitMu` (`sync.Mutex`) e `WAL` para evitar `SQLITE_BUSY`. Com `keepPreferences == true` (padrão da UI com confirmação em 2 cliques), preserva integralmente `tactics` (seed + personalizadas) e `app_settings` (`preferred_focus_steamid`, `is_igl`, etc.).
+     - Importação em lote (`IngestDemoDirectory` + botões **Importar pasta inteira** / **Importar todos da pasta**): varre `.dem`, `.bz2`, `.gz` e `.zip` com isolamento de falhas por arquivo (`safeIngestDemoFile`) e exibe resumo ao final (importados, ignorados/duplicados e falhas com motivo curto sem stacktrace).
+  6. **Validação:** `go test -v ./...` (`TestClassifyHitGroupAndFirearmFilter`, `TestClassifyRoundPhase`, `TestLegacyJSONFallbackSafe`, `TestHitGroupFlashAndRoundPhasesAggregation`, `TestClearMatchHistoryPreservesPreferencesAndTactics` e `TestIngestDemoDirectoryIsolatesFailures` cobrindo 5 formatos inválidos isolados) e `npm --prefix frontend run build` (`tsc --noEmit && vite build`) executados e aprovados.
+- **Consequências:** Diagnóstico visual mais preciso de altura de mira, impacto real de utilitárias e desempenho por fase do round, além de reimportação limpa e ingestão em lote seguras sem perder táticas nem preferências.
+
+---
+
+## DEC-040: Passo 4 — Remoção da aba antiga de Movimentação e Quadro Tático 2D na aba Táticas
+- **Data:** 2026-12-20
+- **Status:** Aprovada / Planejada
+- **Contexto:** A navegação principal ainda expõe uma aba antiga de **Movimentação** com utilidade limitada no momento, enquanto o estudo pré-jogo ganha muito mais clareza com um quadro tático visual integrado diretamente ao playbook offline da aba **Táticas**.
+- **Decisão:**
+  1. **Remoção da aba antiga de Movimentação:** retirar a aba da navegação principal para simplificar a experiência e evitar telas redundantes.
+  2. **Registro do futuro módulo de alertas de rotação e melhores posições (reuso posterior):** preservar no roadmap a concepção de um módulo futuro focado em:
+     - detecção determinística de atraso ou antecipação de rotação por mapa/lado;
+     - recomendação de melhores posições e ângulos mais eficientes cruzados com zonas de risco e taxa de sobrevivência;
+     - integração opcional futura sobre dados posicionais/ticks já extraídos pelo parser nativo.
+  3. **Evolução da aba Táticas com sub-aba de Quadro Tático (Mapa / Posicionamento):**
+     - radar 2D 100% offline (sem assets externos/CDN);
+     - tokens arrastáveis representando jogadores **`1–5`** e **utilitárias** (smoke, flash, molotov, HE);
+     - suporte a **passos / *keyframes*** persistidos em **JSON dentro do `history.db`** (vinculados à tática no SQLite);
+     - **reprodução animada (`Play`)** interpolando os movimentos entre os passos gravados.
+- **Consequências:** Navegação mais enxuta e focada no que entrega valor imediato, mantendo o escopo de rotações/posições documentado para retomada futura e elevando a aba **Táticas** a um quadro tático interativo 100% offline.
