@@ -69,6 +69,14 @@ flowchart LR
 
 ---
 
+## Como instalar e testar (Windows)
+
+1. **Baixe o executável:** acesse a aba [Releases](https://github.com/andrade-jose/CS2_evolution/releases) no GitHub e baixe o arquivo `CS2Evolution.exe` mais recente. Ele é portátil e não exige instalador.
+2. **Aviso do Windows SmartScreen:** por ainda não possuir certificado digital pago de assinatura de código, o Windows pode exibir o alerta *"O Windows protegeu o computador"*. Para abrir o app, clique em **Mais informações** → **Executar assim mesmo**.
+3. **Importe suas demos de CS2:** o app aceita arquivos **`.dem`**, **`.bz2`** (`.dem.bz2`), **`.gz`** e **`.zip`**, podendo ser importados individualmente ou em lote selecionando uma pasta. Os dados processados ficam salvos localmente em `%APPDATA%\CS2Evolution\`.
+
+---
+
 ## Como rodar localmente (Windows / PowerShell)
 
 Pré-requisitos: **Go 1.26+**, **Node.js 20+**, **WebView2 Runtime** (padrão no Windows 11) e **Wails CLI v2** (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`).
