@@ -280,11 +280,10 @@ func SaveAndIndexParsedDemo(baseDir string, parsed *parser.ParsedDemo) (IngestRe
 	if err != nil {
 		return IngestResult{}, err
 	}
-	db, _, _, err := OpenAndInitDB(dbPath)
+	db, _, _, err := getSharedDB(dbPath)
 	if err != nil {
 		return IngestResult{}, err
 	}
-	defer db.Close()
 
 	jsonPath := filepath.Join(parsedDir, parsed.DemoSHA256+".json")
 	var existing int

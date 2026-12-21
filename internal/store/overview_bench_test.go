@@ -9,6 +9,7 @@ import (
 
 func BenchmarkGetCoachOverview(b *testing.B) {
 	baseDir := b.TempDir()
+	b.Cleanup(CloseAllDBs)
 	maps := []string{"de_mirage", "de_inferno", "de_dust2", "de_nuke", "de_ancient"}
 	focusSID := "76561198000001000"
 

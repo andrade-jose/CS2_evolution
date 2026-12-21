@@ -497,11 +497,10 @@ func ensureTacticsBoardColumn(db *sql.DB) error {
 
 // ListTactics retorna as táticas filtradas por mapa, lado e categoria, sempre como slice não-nula.
 func ListTactics(dbPath string, mapFilter string, sideFilter string, categoryFilter string) ([]Tactic, error) {
-	db, _, _, err := OpenAndInitDB(dbPath)
+	db, _, _, err := getSharedDB(dbPath)
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
 
 	clauses := []string{}
 	args := []any{}
@@ -588,11 +587,10 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 		return Tactic{}, errors.New("board_json inválido: informe um JSON válido para os keyframes do quadro tático")
 	}
 
-	db, _, _, err := OpenAndInitDB(dbPath)
+	db, _, _, err := getSharedDB(dbPath)
 	if err != nil {
 		return Tactic{}, err
 	}
-	defer db.Close()
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	if input.ID <= 0 {
@@ -667,11 +665,10 @@ func DeleteTactic(dbPath string, id int64) error {
 	if id <= 0 {
 		return errors.New("ID inválido para exclusão")
 	}
-	db, _, _, err := OpenAndInitDB(dbPath)
+	db, _, _, err := getSharedDB(dbPath)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
 
 	res, err := db.Exec("DELETE FROM tactics WHERE id = ?", id)
 	if err != nil {

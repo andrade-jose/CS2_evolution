@@ -11,6 +11,7 @@ import (
 
 func TestSaveAndIndexParsedDemoInTempDir(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	sha := "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
 	parsed := &parser.ParsedDemo{
@@ -130,6 +131,7 @@ func TestIngestDemoDirectoryIsolatesFailures(t *testing.T) {
 
 func TestClearMatchHistoryPreservesPreferencesAndTactics(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	sha := "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 	parsed := &parser.ParsedDemo{
 		SchemaVersion: parser.NativeSchemaVersion,

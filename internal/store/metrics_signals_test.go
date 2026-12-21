@@ -197,6 +197,7 @@ func TestNegativePatternDiversity(t *testing.T) {
 
 func TestEconomyUtilityAndBuyTiersInOverview(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	parsed := &parser.ParsedDemo{
 		SchemaVersion: parser.NativeSchemaVersion,
 		DemoSHA256:    "9999999999999999999999999999999999999999999999999999999999999999",

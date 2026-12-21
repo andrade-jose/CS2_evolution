@@ -31,6 +31,10 @@ func (a *App) startup(ctx context.Context) {
 	_, _, _, _ = store.EnsureDataLayout(a.dataDir)
 }
 
+func (a *App) shutdown(ctx context.Context) {
+	store.CloseAllDBs()
+}
+
 func (a *App) resolveDBPath() string {
 	targetDB := strings.TrimSpace(a.dbPath)
 	if targetDB == "" && strings.TrimSpace(a.dataDir) != "" {

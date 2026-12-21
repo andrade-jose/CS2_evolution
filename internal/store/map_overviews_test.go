@@ -149,6 +149,7 @@ func TestWorldToRadarUnknownAndInvalidInputs(t *testing.T) {
 
 func TestProjectParsedPositionsAndGetMapRadarPoints(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	dbPath := filepath.Join(baseDir, DBFileName)
 
 	// Mapa sem demo salva retorna lista vazia não-nula + nota amigável
@@ -239,6 +240,7 @@ func TestProjectParsedPositionsAndGetMapRadarPoints(t *testing.T) {
 
 func TestGetMapMovementPointsTracksLegacyDemosWithoutSteamID(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	dbPath := filepath.Join(baseDir, DBFileName)
 
 	withSteamID := &parser.ParsedDemo{

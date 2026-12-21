@@ -35,6 +35,7 @@ func TestLegacyJSONFallbackSafe(t *testing.T) {
 
 func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	parsed := &parser.ParsedDemo{
 		SchemaVersion: parser.NativeSchemaVersion,
 		DemoSHA256:    "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
@@ -222,6 +223,7 @@ func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 
 func TestByWeaponBreakdownAndBestByMap(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	mirage := &parser.ParsedDemo{
 		SchemaVersion: parser.NativeSchemaVersion,
 		DemoSHA256:    "1111111111111111111111111111111111111111111111111111111111111111",

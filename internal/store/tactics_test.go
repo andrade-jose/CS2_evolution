@@ -10,6 +10,7 @@ import (
 
 func TestTacticsSeedIdempotentAndCoverage(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), DBFileName)
+	t.Cleanup(CloseAllDBs)
 
 	first, err := ListTactics(dbPath, "", "", "")
 	if err != nil {
@@ -55,6 +56,7 @@ func TestTacticsSeedIdempotentAndCoverage(t *testing.T) {
 
 func TestTacticsCRUDAndFilters(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), DBFileName)
+	t.Cleanup(CloseAllDBs)
 
 	// Filtro sem resultado deve retornar slice não-nula []
 	empty, err := ListTactics(dbPath, "de_inexistente", "CT", "Default")
@@ -123,6 +125,7 @@ func TestTacticsCRUDAndFilters(t *testing.T) {
 
 func TestOpenAndInitDBConcurrentNoBusy(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), DBFileName)
+	t.Cleanup(CloseAllDBs)
 	const workers = 12
 	start := make(chan struct{})
 	errCh := make(chan error, workers*4)
@@ -193,6 +196,7 @@ func (e errString) Error() string { return string(e) }
 
 func TestTacticsBoardJSONPersistenceAndMigration(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), DBFileName)
+	t.Cleanup(CloseAllDBs)
 
 	// Cria um banco legado sem a coluna board_json e insere uma tática antiga.
 	rawDB, err := sql.Open("sqlite", dbPath)

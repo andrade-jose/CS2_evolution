@@ -11,6 +11,7 @@ import (
 func createTestDB(t *testing.T) string {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "history.db")
+	t.Cleanup(CloseAllDBs)
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatalf("erro abrindo sqlite: %v", err)
@@ -153,6 +154,7 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 
 func TestAutoInitInTempDir(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	dataDir, parsedDir, dbPath, err := EnsureDataLayout(baseDir)
 	if err != nil {
 		t.Fatalf("erro criando layout de dados: %v", err)
@@ -175,6 +177,7 @@ func TestAutoInitInTempDir(t *testing.T) {
 
 func TestPreferredPlayerPersistence(t *testing.T) {
 	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
 	dbPath := filepath.Join(baseDir, DBFileName)
 
 	empty, err := GetPreferredPlayer(dbPath)

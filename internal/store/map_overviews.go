@@ -393,11 +393,10 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 		}, nil
 	}
 
-	db, dataDir, _, err := OpenAndInitDB(dbPath)
+	db, dataDir, _, err := getSharedDB(dbPath)
 	if err != nil {
 		return RadarValidationOverlay{}, err
 	}
-	defer db.Close()
 
 	rows, err := db.Query(`
 		SELECT DISTINCT demo_sha256
