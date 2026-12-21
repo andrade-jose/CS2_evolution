@@ -904,6 +904,90 @@ export namespace store {
 	        this.isIgl = source["isIgl"];
 	    }
 	}
+	export class RadarDemoOption {
+	    demoSha256: string;
+	    sourceFile: string;
+	    pointsCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RadarDemoOption(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.demoSha256 = source["demoSha256"];
+	        this.sourceFile = source["sourceFile"];
+	        this.pointsCount = source["pointsCount"];
+	    }
+	}
+	export class RadarPoint {
+	    u: number;
+	    v: number;
+	    floor: string;
+	    type: string;
+	    side?: string;
+	    steamId?: string;
+	    label?: string;
+	    round?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RadarPoint(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.u = source["u"];
+	        this.v = source["v"];
+	        this.floor = source["floor"];
+	        this.type = source["type"];
+	        this.side = source["side"];
+	        this.steamId = source["steamId"];
+	        this.label = source["label"];
+	        this.round = source["round"];
+	    }
+	}
+	export class RadarValidationOverlay {
+	    mapName: string;
+	    demoSha256?: string;
+	    sourceFile?: string;
+	    totalFound: number;
+	    points: RadarPoint[];
+	    availableDemos: RadarDemoOption[];
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RadarValidationOverlay(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapName = source["mapName"];
+	        this.demoSha256 = source["demoSha256"];
+	        this.sourceFile = source["sourceFile"];
+	        this.totalFound = source["totalFound"];
+	        this.points = this.convertValues(source["points"], RadarPoint);
+	        this.availableDemos = this.convertValues(source["availableDemos"], RadarDemoOption);
+	        this.note = source["note"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	
 	

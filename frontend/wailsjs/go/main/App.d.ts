@@ -11,6 +11,10 @@ export function GetCoachOverview(arg1:string,arg2:string,arg3:string):Promise<st
 
 export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
 
+export function GetMapMovementPoints(arg1:string,arg2:string):Promise<store.RadarValidationOverlay>;
+
+export function GetMapRadarPoints(arg1:string):Promise<store.RadarValidationOverlay>;
+
 export function GetMatchDetail(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.CoachMatchDetail>;
 
 export function GetPlayerRolePrefs(arg1:string):Promise<store.PlayerRolePrefs>;

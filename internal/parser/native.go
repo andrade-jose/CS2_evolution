@@ -232,18 +232,32 @@ func RecordRoundPhaseEvent(target *PhaseKillsDeaths, phase string, isKill bool) 
 	}
 }
 
+// ParsedPositionEvent guarda coordenadas 3D reais (x, y, z) de eventos-chave
+// para validação visual de projeção WorldToRadar sobre os radares PNG.
+type ParsedPositionEvent struct {
+	Type      string  `json:"type"` // "spawn_ct" | "spawn_tr" | "death" | "plant"
+	Side      string  `json:"side,omitempty"`
+	SteamID64 string  `json:"steamid64,omitempty"`
+	Label     string  `json:"label,omitempty"`
+	Round     int     `json:"round,omitempty"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	Z         float64 `json:"z"`
+}
+
 // ParsedDemo representa o resultado estruturado completo da ingestão nativa em Go.
 type ParsedDemo struct {
-	SchemaVersion string         `json:"schema_version"`
-	DemoSHA256    string         `json:"demo_sha256"`
-	SourceFile    string         `json:"source_file"`
-	Map           string         `json:"map"`
-	Tickrate      float64        `json:"tickrate"`
-	RoundsTotal   int            `json:"rounds_total"`
-	ScoreCT       int            `json:"score_ct"`
-	ScoreTR       int            `json:"score_tr"`
-	SitePlants    map[string]int `json:"site_plants,omitempty"`
-	Players       []ParsedPlayer `json:"players"`
+	SchemaVersion string                `json:"schema_version"`
+	DemoSHA256    string                `json:"demo_sha256"`
+	SourceFile    string                `json:"source_file"`
+	Map           string                `json:"map"`
+	Tickrate      float64               `json:"tickrate"`
+	RoundsTotal   int                   `json:"rounds_total"`
+	ScoreCT       int                   `json:"score_ct"`
+	ScoreTR       int                   `json:"score_tr"`
+	SitePlants    map[string]int        `json:"site_plants,omitempty"`
+	Positions     []ParsedPositionEvent `json:"positions,omitempty"`
+	Players       []ParsedPlayer        `json:"players"`
 }
 
 type pendingDeath struct {
@@ -425,6 +439,34 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			acc.RoundsPlayed++
 			acc.TotalSpent += pl.MoneySpentThisRound()
 			equip := pl.EquipmentValueCurrent()
+
+			// Captura spawns dos 2 primeiros rounds para validação visual no radar.
+			if roundNum <= 2 {
+				pos := pl.Position()
+				if pos.X != 0 || pos.Y != 0 {
+					evType := ""
+					evSide := ""
+					if pl.Team == common.TeamCounterTerrorists {
+						evType = "spawn_ct"
+						evSide = "CT"
+					} else if pl.Team == common.TeamTerrorists {
+						evType = "spawn_tr"
+						evSide = "TR"
+					}
+					if evType != "" {
+						result.Positions = append(result.Positions, ParsedPositionEvent{
+							Type:      evType,
+							Side:      evSide,
+							SteamID64: strconv.FormatUint(pl.SteamID64, 10),
+							Label:     fmt.Sprintf("Spawn %s", evSide),
+							Round:     roundNum,
+							X:         pos.X,
+							Y:         pos.Y,
+							Z:         pos.Z,
+						})
+					}
+				}
+			}
 
 			if pl.Team == common.TeamCounterTerrorists {
 				acc.CTRoundsPlayed++
@@ -626,6 +668,31 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			if zone != "" {
 				victim.ZoneDeaths[zone]++
 			}
+			if len(result.Positions) < 150 {
+				pos := e.Victim.Position()
+				if pos.X != 0 || pos.Y != 0 {
+					sideLabel := ""
+					if e.Victim.Team == common.TeamCounterTerrorists {
+						sideLabel = "CT"
+					} else if e.Victim.Team == common.TeamTerrorists {
+						sideLabel = "TR"
+					}
+					lbl := zone
+					if lbl == "" {
+						lbl = "Morte"
+					}
+					result.Positions = append(result.Positions, ParsedPositionEvent{
+						Type:      "death",
+						Side:      sideLabel,
+						SteamID64: strconv.FormatUint(e.Victim.SteamID64, 10),
+						Label:     lbl,
+						Round:     roundNum,
+						X:         pos.X,
+						Y:         pos.Y,
+						Z:         pos.Z,
+					})
+				}
+			}
 			if e.Victim.Team == common.TeamCounterTerrorists {
 				victim.CTDeaths++
 				RecordRoundPhaseEvent(&victim.RoundPhases.CT, phase, false)
@@ -704,6 +771,21 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		site := strings.ToUpper(strings.TrimSpace(string(e.Site)))
 		if site == "A" || site == "B" {
 			result.SitePlants[site]++
+			if e.Player != nil {
+				pos := e.Player.Position()
+				if pos.X != 0 || pos.Y != 0 {
+					result.Positions = append(result.Positions, ParsedPositionEvent{
+						Type:      "plant",
+						Side:      "TR",
+						SteamID64: strconv.FormatUint(e.Player.SteamID64, 10),
+						Label:     "Plant " + site,
+						Round:     roundNum,
+						X:         pos.X,
+						Y:         pos.Y,
+						Z:         pos.Z,
+					})
+				}
+			}
 		}
 	})
 

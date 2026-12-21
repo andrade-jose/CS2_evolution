@@ -18,6 +18,14 @@ export function GetDatabaseStatus() {
   return window['go']['main']['App']['GetDatabaseStatus']();
 }
 
+export function GetMapMovementPoints(arg1, arg2) {
+  return window['go']['main']['App']['GetMapMovementPoints'](arg1, arg2);
+}
+
+export function GetMapRadarPoints(arg1) {
+  return window['go']['main']['App']['GetMapRadarPoints'](arg1);
+}
+
 export function GetMatchDetail(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetMatchDetail'](arg1, arg2, arg3, arg4);
 }
