@@ -52,17 +52,15 @@ flowchart LR
 
 ## Screenshots
 
-<!-- Substitua os caminhos abaixo pelos seus prints reais (ex.: docs/assets/quadro-tatico.png e docs/assets/combate-mira.png) -->
-
 <table>
   <tr>
     <td align="center" width="50%">
-      <strong>Quadro Tático 2D</strong><br />
-      <em>Adicione seu print em <code>docs/assets/quadro-tatico.png</code></em>
+      <strong>Quadro Tático 2D</strong><br /><br />
+      <img src="./docs/assets/quadro-tatico.png" alt="Quadro Tático 2D do CS2 Evolution Coach" width="100%" />
     </td>
     <td align="center" width="50%">
-      <strong>Combate &amp; Mira</strong><br />
-      <em>Adicione seu print em <code>docs/assets/combate-mira.png</code></em>
+      <strong>Combate &amp; Mira</strong><br /><br />
+      <img src="./docs/assets/combate-mira.png" alt="Painel Combate & Mira do CS2 Evolution Coach" width="100%" />
     </td>
   </tr>
 </table>
