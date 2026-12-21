@@ -50,6 +50,8 @@ interface DeathCluster {
   cy: number;
   count: number;
   focusCount: number;
+  ctCount: number;
+  trCount: number;
   pct: number;
 }
 
@@ -203,6 +205,8 @@ function clusterDeaths(deaths: ProjectedPoint[], isMultiFloor: boolean): DeathCl
     sumY: number;
     count: number;
     focusCount: number;
+    ctCount: number;
+    trCount: number;
     labelHits: Record<string, number>;
   }
 
@@ -231,12 +235,15 @@ function clusterDeaths(deaths: ProjectedPoint[], isMultiFloor: boolean): DeathCl
     }
 
     const lbl = (item.pt.label || "").trim();
+    const sideUpper = (item.pt.side || "").toUpperCase();
     if (bestIdx >= 0) {
       const g = groups[bestIdx];
       g.sumX += item.xPct;
       g.sumY += item.yPct;
       g.count++;
       if (item.isFocusDeath) g.focusCount++;
+      if (sideUpper === "CT") g.ctCount++;
+      else if (sideUpper === "TR" || sideUpper === "T") g.trCount++;
       if (lbl && lbl !== "Morte") {
         g.labelHits[lbl] = (g.labelHits[lbl] ?? 0) + 1;
       }
@@ -247,6 +254,8 @@ function clusterDeaths(deaths: ProjectedPoint[], isMultiFloor: boolean): DeathCl
         sumY: item.yPct,
         count: 1,
         focusCount: item.isFocusDeath ? 1 : 0,
+        ctCount: sideUpper === "CT" ? 1 : 0,
+        trCount: sideUpper === "TR" || sideUpper === "T" ? 1 : 0,
         labelHits: lbl && lbl !== "Morte" ? { [lbl]: 1 } : {},
       });
     }
@@ -264,6 +273,8 @@ function clusterDeaths(deaths: ProjectedPoint[], isMultiFloor: boolean): DeathCl
         cy: g.sumY / g.count,
         count: g.count,
         focusCount: g.focusCount,
+        ctCount: g.ctCount,
+        trCount: g.trCount,
         pct: (g.count / total) * 100,
       };
     })
@@ -386,7 +397,7 @@ export function MovementHeatmapView({
   const [showPlants, setShowPlants] = useState(true);
   const [showSpawnCT, setShowSpawnCT] = useState(false);
   const [showSpawnTR, setShowSpawnTR] = useState(false);
-  const [onlyFocusDeaths, setOnlyFocusDeaths] = useState(false);
+  const [focusFilterMode, setFocusFilterMode] = useState<"auto" | "only" | "all">("auto");
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [showCalib, setShowCalib] = useState(false);
   const [calib, setCalib] = useState<RadarCalib>(() => loadCalib(initialMap));
@@ -433,17 +444,33 @@ export function MovementHeatmapView({
   const allPoints = Array.isArray(overlay?.points) ? overlay!.points : [];
   const availableDemos = Array.isArray(overlay?.availableDemos) ? overlay!.availableDemos : [];
   const cleanFocusID = focusSteamId.trim();
+  const legacyDemosExcluded = Number.isFinite(overlay?.legacyDemosWithoutSteamId)
+    ? Math.max(0, overlay!.legacyDemosWithoutSteamId ?? 0)
+    : 0;
+
+  useEffect(() => {
+    setFocusFilterMode("auto");
+  }, [mapName, selectedDemoSha, cleanFocusID]);
 
   const hasFocusDeaths = useMemo(() => {
     if (!cleanFocusID) return false;
     return allPoints.some((pt) => pt.type === "death" && pt.steamId === cleanFocusID);
   }, [allPoints, cleanFocusID]);
 
-  useEffect(() => {
-    if (!hasFocusDeaths && onlyFocusDeaths) {
-      setOnlyFocusDeaths(false);
+  const isStrictFocusActive =
+    Boolean(cleanFocusID) &&
+    hasFocusDeaths &&
+    (focusFilterMode === "auto" || focusFilterMode === "only");
+
+  const legacyDeathsExcluded = useMemo(() => {
+    if (!isStrictFocusActive) return 0;
+    let count = 0;
+    for (const pt of allPoints) {
+      if (isMultiFloor && floorFilter !== "all" && pt.floor !== floorFilter) continue;
+      if (pt.type === "death" && !pt.steamId?.trim()) count++;
     }
-  }, [hasFocusDeaths, onlyFocusDeaths]);
+    return count;
+  }, [allPoints, isStrictFocusActive, isMultiFloor, floorFilter]);
 
   const filteredPoints = useMemo(() => {
     return allPoints.filter((pt) => {
@@ -452,7 +479,7 @@ export function MovementHeatmapView({
       }
       if (pt.type === "death") {
         if (!showDeaths) return false;
-        if (onlyFocusDeaths && hasFocusDeaths && pt.steamId !== cleanFocusID) {
+        if (isStrictFocusActive && pt.steamId !== cleanFocusID) {
           return false;
         }
         return true;
@@ -467,8 +494,7 @@ export function MovementHeatmapView({
     isMultiFloor,
     floorFilter,
     showDeaths,
-    onlyFocusDeaths,
-    hasFocusDeaths,
+    isStrictFocusActive,
     cleanFocusID,
     showPlants,
     showSpawnCT,
@@ -501,10 +527,10 @@ export function MovementHeatmapView({
       buildDeathDiagnosis(
         clusters,
         visibleDeaths.length,
-        onlyFocusDeaths && hasFocusDeaths,
+        isStrictFocusActive,
         isMultiFloor
       ),
-    [clusters, visibleDeaths.length, onlyFocusDeaths, hasFocusDeaths, isMultiFloor]
+    [clusters, visibleDeaths.length, isStrictFocusActive, isMultiFloor]
   );
 
   // Mapa de calor em grade normalizada por percentil 95 / pico (evita estourar em branco).
@@ -733,14 +759,14 @@ export function MovementHeatmapView({
               type="button"
               onClick={() => {
                 setShowDeaths(true);
-                setOnlyFocusDeaths((v) => !v);
+                setFocusFilterMode(isStrictFocusActive ? "all" : "only");
               }}
               className={`inline-flex items-center gap-1 rounded border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                onlyFocusDeaths
+                isStrictFocusActive
                   ? "border-[#e5a93c]/70 bg-[#e5a93c]/20 text-[#f2c46d]"
                   : "border-stone-700 bg-[#121110] text-stone-300 hover:border-[#e5a93c]/50"
               }`}
-              title="Filtrar apenas as mortes do jogador selecionado em Quem sou eu"
+              title="Filtrar estritamente apenas as mortes do jogador selecionado em Quem sou eu"
             >
               <UserCheck className="h-3.5 w-3.5" />
               Só minhas ({counts.focusDeaths})
@@ -826,9 +852,29 @@ export function MovementHeatmapView({
                   </span>
                 </>
               )}
-              <span className="tabular-nums rounded border border-stone-700 bg-[#121110] px-2 py-0.5 text-[10px] text-stone-300">
-                {visibleDeaths.length} morte(s) · {projectedPoints.length} pt(s)
+              <span
+                className={`tabular-nums rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                  isStrictFocusActive
+                    ? "border-[#e5a93c]/45 bg-[#e5a93c]/15 text-[#f2c46d]"
+                    : "border-stone-700 bg-[#121110] text-stone-300"
+                }`}
+              >
+                {isStrictFocusActive
+                  ? `${visibleDeaths.length} ${visibleDeaths.length === 1 ? "sua morte" : "suas mortes"}`
+                  : `${visibleDeaths.length} morte(s)`}{" "}
+                · {projectedPoints.length} pt(s)
               </span>
+              {cleanFocusID &&
+                (legacyDemosExcluded > 0 || (isStrictFocusActive && legacyDeathsExcluded > 0)) && (
+                  <span
+                    className="rounded border border-stone-700/80 bg-[#121110] px-2 py-0.5 text-[10px] text-stone-400"
+                    title="Demos antigas sem steamId nos eventos de morte não são misturadas ao filtro estrito do jogador foco."
+                  >
+                    {legacyDemosExcluded > 0
+                      ? `${legacyDemosExcluded} demo(s) legada(s) sem SteamID excluída(s)`
+                      : `${legacyDeathsExcluded} morte(s) sem SteamID excluída(s)`}
+                  </span>
+                )}
             </div>
 
             {isMultiFloor && (
@@ -1085,6 +1131,20 @@ export function MovementHeatmapView({
                           {cl.count} ({cl.pct.toFixed(0)}%)
                         </span>
                       </div>
+                      {(cl.ctCount > 0 || cl.trCount > 0) && (
+                        <div className="tabular-nums mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                          {cl.ctCount > 0 && (
+                            <span className="rounded bg-[#5ea8e6]/15 px-1.5 py-0.5 font-medium text-[#7cc0f5]">
+                              CT {cl.ctCount}
+                            </span>
+                          )}
+                          {cl.trCount > 0 && (
+                            <span className="rounded bg-[#e5a93c]/15 px-1.5 py-0.5 font-medium text-[#f2c46d]">
+                              TR {cl.trCount}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="mt-1.5 h-1 w-full overflow-hidden rounded-sm bg-stone-800">
                         <div
                           className="h-full bg-rose-400/85"

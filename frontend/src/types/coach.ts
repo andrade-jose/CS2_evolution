@@ -62,6 +62,7 @@ export interface RadarDemoOption {
   demoSha256: string;
   sourceFile: string;
   pointsCount: number;
+  hasSteamId?: boolean;
 }
 
 export interface RadarValidationOverlay {
@@ -69,6 +70,7 @@ export interface RadarValidationOverlay {
   demoSha256?: string;
   sourceFile?: string;
   totalFound: number;
+  legacyDemosWithoutSteamId?: number;
   points: RadarPoint[];
   availableDemos?: RadarDemoOption[];
   note?: string;
@@ -381,6 +383,38 @@ export interface RoundPhaseSummary {
   phases: RoundPhaseBucket[];
 }
 
+export interface WeaponDetailRow {
+  name: string;
+  category: string;
+  kills: number;
+  deaths: number;
+  kd: number;
+  headshots: number;
+  headshotPct: number;
+  damage: number;
+  hits: number;
+  shots: number;
+  accuracyPct: number;
+  openingKills: number;
+  openingDeaths: number;
+  openingDiff: number;
+  roundsUsed: number;
+}
+
+export interface BestMapWeapon {
+  mapName: string;
+  matchesCount: number;
+  weaponName: string;
+  category: string;
+  kills: number;
+  deaths: number;
+  kd: number;
+  headshotPct: number;
+  damage: number;
+  lowSample: boolean;
+  note?: string;
+}
+
 export interface WeaponClassRow {
   key: string;
   label: string;
@@ -398,6 +432,7 @@ export interface WeaponClassRow {
   openingDeaths: number;
   openingDiff: number;
   roundsUsed: number;
+  weapons: WeaponDetailRow[];
 }
 
 export interface WeaponUsageReport {
@@ -409,6 +444,7 @@ export interface WeaponUsageReport {
   insight: string;
   insightTone: CoachTone;
   categories: WeaponClassRow[];
+  bestByMap: BestMapWeapon[];
 }
 
 export interface CoachOverview {

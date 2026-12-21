@@ -117,6 +117,38 @@ export namespace store {
 		    return a;
 		}
 	}
+	export class BestMapWeapon {
+	    mapName: string;
+	    matchesCount: number;
+	    weaponName: string;
+	    category: string;
+	    kills: number;
+	    deaths: number;
+	    kd: number;
+	    headshotPct: number;
+	    damage: number;
+	    lowSample: boolean;
+	    note?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BestMapWeapon(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.mapName = source["mapName"];
+	        this.matchesCount = source["matchesCount"];
+	        this.weaponName = source["weaponName"];
+	        this.category = source["category"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.kd = source["kd"];
+	        this.headshotPct = source["headshotPct"];
+	        this.damage = source["damage"];
+	        this.lowSample = source["lowSample"];
+	        this.note = source["note"];
+	    }
+	}
 	export class ClearHistoryResult {
 	    deletedMatches: number;
 	    deletedJsons: number;
@@ -425,6 +457,46 @@ export namespace store {
 	        this.note = source["note"];
 	    }
 	}
+	export class WeaponDetailRow {
+	    name: string;
+	    category: string;
+	    kills: number;
+	    deaths: number;
+	    kd: number;
+	    headshots: number;
+	    headshotPct: number;
+	    damage: number;
+	    hits: number;
+	    shots: number;
+	    accuracyPct: number;
+	    openingKills: number;
+	    openingDeaths: number;
+	    openingDiff: number;
+	    roundsUsed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WeaponDetailRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.category = source["category"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.kd = source["kd"];
+	        this.headshots = source["headshots"];
+	        this.headshotPct = source["headshotPct"];
+	        this.damage = source["damage"];
+	        this.hits = source["hits"];
+	        this.shots = source["shots"];
+	        this.accuracyPct = source["accuracyPct"];
+	        this.openingKills = source["openingKills"];
+	        this.openingDeaths = source["openingDeaths"];
+	        this.openingDiff = source["openingDiff"];
+	        this.roundsUsed = source["roundsUsed"];
+	    }
+	}
 	export class WeaponClassRow {
 	    key: string;
 	    label: string;
@@ -442,6 +514,7 @@ export namespace store {
 	    openingDeaths: number;
 	    openingDiff: number;
 	    roundsUsed: number;
+	    weapons: WeaponDetailRow[];
 	
 	    static createFrom(source: any = {}) {
 	        return new WeaponClassRow(source);
@@ -465,7 +538,26 @@ export namespace store {
 	        this.openingDeaths = source["openingDeaths"];
 	        this.openingDiff = source["openingDiff"];
 	        this.roundsUsed = source["roundsUsed"];
+	        this.weapons = this.convertValues(source["weapons"], WeaponDetailRow);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class WeaponUsageReport {
 	    side: string;
@@ -476,6 +568,7 @@ export namespace store {
 	    insight: string;
 	    insightTone: string;
 	    categories: WeaponClassRow[];
+	    bestByMap: BestMapWeapon[];
 	
 	    static createFrom(source: any = {}) {
 	        return new WeaponUsageReport(source);
@@ -491,6 +584,7 @@ export namespace store {
 	        this.insight = source["insight"];
 	        this.insightTone = source["insightTone"];
 	        this.categories = this.convertValues(source["categories"], WeaponClassRow);
+	        this.bestByMap = this.convertValues(source["bestByMap"], BestMapWeapon);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -996,6 +1090,7 @@ export namespace store {
 	    demoSha256: string;
 	    sourceFile: string;
 	    pointsCount: number;
+	    hasSteamId: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RadarDemoOption(source);
@@ -1006,6 +1101,7 @@ export namespace store {
 	        this.demoSha256 = source["demoSha256"];
 	        this.sourceFile = source["sourceFile"];
 	        this.pointsCount = source["pointsCount"];
+	        this.hasSteamId = source["hasSteamId"];
 	    }
 	}
 	export class RadarPoint {
@@ -1039,6 +1135,7 @@ export namespace store {
 	    demoSha256?: string;
 	    sourceFile?: string;
 	    totalFound: number;
+	    legacyDemosWithoutSteamId: number;
 	    points: RadarPoint[];
 	    availableDemos: RadarDemoOption[];
 	    note?: string;
@@ -1053,6 +1150,7 @@ export namespace store {
 	        this.demoSha256 = source["demoSha256"];
 	        this.sourceFile = source["sourceFile"];
 	        this.totalFound = source["totalFound"];
+	        this.legacyDemosWithoutSteamId = source["legacyDemosWithoutSteamId"];
 	        this.points = this.convertValues(source["points"], RadarPoint);
 	        this.availableDemos = this.convertValues(source["availableDemos"], RadarDemoOption);
 	        this.note = source["note"];
@@ -1146,6 +1244,7 @@ export namespace store {
 	        this.boardJson = source["boardJson"];
 	    }
 	}
+	
 	
 	
 	

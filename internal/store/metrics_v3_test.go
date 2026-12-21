@@ -27,7 +27,7 @@ func TestLegacyJSONFallbackSafe(t *testing.T) {
 		if ov.RoundPhases == nil || ov.RoundPhases.HasData || len(ov.RoundPhases.Phases) != 3 {
 			t.Fatalf("fallback RoundPhases inesperado (%s): %+v", side, ov.RoundPhases)
 		}
-		if ov.WeaponStats == nil || ov.WeaponStats.HasData || len(ov.WeaponStats.Categories) != 0 {
+		if ov.WeaponStats == nil || ov.WeaponStats.HasData || len(ov.WeaponStats.Categories) != 0 || ov.WeaponStats.BestByMap == nil || len(ov.WeaponStats.BestByMap) != 0 {
 			t.Fatalf("fallback WeaponStats inesperado (%s): %+v", side, ov.WeaponStats)
 		}
 	}
@@ -217,5 +217,133 @@ func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 	})
 	if withFlash.SupportPct <= withoutFlash.SupportPct {
 		t.Fatalf("esperava aumento de SupportPct com flashes reais: sem=%d%% com=%d%%", withoutFlash.SupportPct, withFlash.SupportPct)
+	}
+}
+
+func TestByWeaponBreakdownAndBestByMap(t *testing.T) {
+	baseDir := t.TempDir()
+	mirage := &parser.ParsedDemo{
+		SchemaVersion: parser.NativeSchemaVersion,
+		DemoSHA256:    "1111111111111111111111111111111111111111111111111111111111111111",
+		SourceFile:    "mirage_weapons.dem",
+		Map:           "de_mirage",
+		Tickrate:      64,
+		RoundsTotal:   16,
+		ScoreCT:       10,
+		ScoreTR:       6,
+		Players: []parser.ParsedPlayer{
+			{
+				SteamID64:      "76561198000000777",
+				Name:           "WeaponTester",
+				RoundsPlayed:   16,
+				RoundsWon:      10,
+				RoundsLost:     6,
+				CTRoundsPlayed: 8,
+				CTRoundsWon:    5,
+				TRRoundsPlayed: 8,
+				TRRoundsWon:    5,
+				Kills:          14,
+				Deaths:         9,
+				DamageDealt:    1400,
+				WeaponStats: &parser.SideWeaponStats{
+					All: parser.WeaponCategoryMap{
+						Rifle: parser.WeaponCategoryStat{Kills: 10, Deaths: 6, Headshots: 5, Damage: 1020, Hits: 20, Shots: 60, RoundsUsed: 12},
+						Pistol: parser.WeaponCategoryStat{Kills: 4, Deaths: 3, Headshots: 2, Damage: 380, Hits: 10, Shots: 25, RoundsUsed: 4},
+						ByWeapon: map[string]parser.WeaponDetailStat{
+							"AK-47":  {Category: "rifle", Kills: 7, Deaths: 3, Headshots: 4, Damage: 700, Hits: 14, Shots: 40, RoundsUsed: 8},
+							"M4A1-S": {Category: "rifle", Kills: 3, Deaths: 3, Headshots: 1, Damage: 320, Hits: 6, Shots: 20, RoundsUsed: 4},
+							"USP-S":  {Category: "pistol", Kills: 4, Deaths: 3, Headshots: 2, Damage: 380, Hits: 10, Shots: 25, RoundsUsed: 4},
+						},
+					},
+				},
+			},
+		},
+	}
+	inferno := &parser.ParsedDemo{
+		SchemaVersion: parser.NativeSchemaVersion,
+		DemoSHA256:    "2222222222222222222222222222222222222222222222222222222222222222",
+		SourceFile:    "inferno_weapons.dem",
+		Map:           "de_inferno",
+		Tickrate:      64,
+		RoundsTotal:   16,
+		ScoreCT:       8,
+		ScoreTR:       8,
+		Players: []parser.ParsedPlayer{
+			{
+				SteamID64:      "76561198000000777",
+				Name:           "WeaponTester",
+				RoundsPlayed:   16,
+				RoundsWon:      8,
+				RoundsLost:     8,
+				CTRoundsPlayed: 8,
+				CTRoundsWon:    4,
+				TRRoundsPlayed: 8,
+				TRRoundsWon:    4,
+				Kills:          11,
+				Deaths:         10,
+				DamageDealt:    1100,
+				WeaponStats: &parser.SideWeaponStats{
+					All: parser.WeaponCategoryMap{
+						Sniper: parser.WeaponCategoryStat{Kills: 6, Deaths: 2, Headshots: 1, Damage: 620, Hits: 6, Shots: 9, RoundsUsed: 7},
+						SMG:    parser.WeaponCategoryStat{Kills: 2, Deaths: 1, Headshots: 1, Damage: 180, Hits: 6, Shots: 20, RoundsUsed: 2},
+						ByWeapon: map[string]parser.WeaponDetailStat{
+							"AWP": {Category: "sniper", Kills: 6, Deaths: 2, Headshots: 1, Damage: 620, Hits: 6, Shots: 9, RoundsUsed: 7},
+							"MP9": {Category: "smg", Kills: 2, Deaths: 1, Headshots: 1, Damage: 180, Hits: 6, Shots: 20, RoundsUsed: 2},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	if _, err := SaveAndIndexParsedDemo(baseDir, mirage); err != nil {
+		t.Fatalf("erro indexando mirage: %v", err)
+	}
+	if _, err := SaveAndIndexParsedDemo(baseDir, inferno); err != nil {
+		t.Fatalf("erro indexando inferno: %v", err)
+	}
+	_, _, dbPath, err := EnsureDataLayout(baseDir)
+	if err != nil {
+		t.Fatalf("erro obtendo layout: %v", err)
+	}
+
+	ovAll, err := GetCoachOverview(dbPath, "76561198000000777", "", "all")
+	if err != nil {
+		t.Fatalf("erro GetCoachOverview(all): %v", err)
+	}
+	if ovAll.WeaponStats == nil || !ovAll.WeaponStats.HasData {
+		t.Fatalf("esperava WeaponStats com dados: %+v", ovAll.WeaponStats)
+	}
+	var rifleRow *WeaponClassRow
+	for i := range ovAll.WeaponStats.Categories {
+		if ovAll.WeaponStats.Categories[i].Key == "rifle" {
+			rifleRow = &ovAll.WeaponStats.Categories[i]
+			break
+		}
+	}
+	if rifleRow == nil || len(rifleRow.Weapons) != 2 || rifleRow.Weapons[0].Name != "AK-47" || rifleRow.Weapons[1].Name != "M4A1-S" {
+		t.Fatalf("esperava AK-47 e M4A1-S dentro de Rifle: %+v", rifleRow)
+	}
+	if len(ovAll.WeaponStats.BestByMap) != 2 {
+		t.Fatalf("esperava BestByMap com 2 mapas no modo Todos: %+v", ovAll.WeaponStats.BestByMap)
+	}
+	bestMap := map[string]BestMapWeapon{}
+	for _, b := range ovAll.WeaponStats.BestByMap {
+		bestMap[b.MapName] = b
+	}
+	if bestMap["de_mirage"].WeaponName != "AK-47" || bestMap["de_mirage"].LowSample {
+		t.Fatalf("melhor arma de mirage inesperada: %+v", bestMap["de_mirage"])
+	}
+	if bestMap["de_inferno"].WeaponName != "AWP" || bestMap["de_inferno"].LowSample {
+		t.Fatalf("melhor arma de inferno inesperada: %+v", bestMap["de_inferno"])
+	}
+
+	// Quando filtrado por 1 mapa, BestByMap deve ficar vazio (não-nil)
+	ovMirage, err := GetCoachOverview(dbPath, "76561198000000777", "de_mirage", "all")
+	if err != nil {
+		t.Fatalf("erro GetCoachOverview(de_mirage): %v", err)
+	}
+	if ovMirage.WeaponStats.BestByMap == nil || len(ovMirage.WeaponStats.BestByMap) != 0 {
+		t.Fatalf("esperava BestByMap vazio ao filtrar 1 mapa: %+v", ovMirage.WeaponStats.BestByMap)
 	}
 }

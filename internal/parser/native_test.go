@@ -187,3 +187,49 @@ func TestClassifyWeaponCategory(t *testing.T) {
 		t.Errorf("ClassifyWeaponCategory(nil) = %q, want utility_other", got)
 	}
 }
+
+func TestCanonicalWeaponNameAndRecordEquipmentStat(t *testing.T) {
+	cases := []struct {
+		eq   common.EquipmentType
+		want string
+	}{
+		{common.EqAK47, "AK-47"},
+		{common.EqM4A1, "M4A1-S"},
+		{common.EqM4A4, "M4A4"},
+		{common.EqAWP, "AWP"},
+		{common.EqUSP, "USP-S"},
+		{common.EqGlock, "Glock-18"},
+		{common.EqDeagle, "Desert Eagle"},
+		{common.EqMP9, "MP9"},
+		{common.EqMac10, "MAC-10"},
+	}
+	for _, tc := range cases {
+		if got := CanonicalWeaponName(&common.Equipment{Type: tc.eq}); got != tc.want {
+			t.Errorf("CanonicalWeaponName(%v) = %q, want %q", tc.eq, got, tc.want)
+		}
+	}
+	if got := CanonicalWeaponName(nil); got != "" {
+		t.Errorf("CanonicalWeaponName(nil) = %q, want empty", got)
+	}
+
+	var stats SideWeaponStats
+	ak := &common.Equipment{Type: common.EqAK47}
+	recordEquipmentStat(&stats, common.TeamTerrorists, ak, func(st *WeaponCategoryStat) {
+		st.Kills++
+		st.Damage += 108
+	})
+	if stats.All.Rifle.Kills != 1 || stats.TR.Rifle.Kills != 1 || stats.CT.Rifle.Kills != 0 {
+		t.Fatalf("bucket de categoria inesperado: %+v", stats)
+	}
+	detail, ok := stats.All.ByWeapon["AK-47"]
+	if !ok || detail.Category != "rifle" || detail.Kills != 1 || detail.Damage != 108 {
+		t.Fatalf("ByWeapon All inesperado: %+v", stats.All.ByWeapon)
+	}
+	trDetail, ok := stats.TR.ByWeapon["AK-47"]
+	if !ok || trDetail.Kills != 1 {
+		t.Fatalf("ByWeapon TR inesperado: %+v", stats.TR.ByWeapon)
+	}
+	if len(stats.CT.ByWeapon) != 0 {
+		t.Fatalf("ByWeapon CT deveria estar vazio: %+v", stats.CT.ByWeapon)
+	}
+}

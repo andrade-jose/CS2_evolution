@@ -329,6 +329,7 @@ export async function getMapMovementPoints(
       demoSha256: res?.demoSha256,
       sourceFile: res?.sourceFile,
       totalFound: res?.totalFound ?? 0,
+      legacyDemosWithoutSteamId: res?.legacyDemosWithoutSteamId ?? 0,
       points: Array.isArray(res?.points) ? res.points : [],
       availableDemos: Array.isArray(res?.availableDemos) ? res.availableDemos : [],
       note: res?.note,
@@ -338,6 +339,7 @@ export async function getMapMovementPoints(
     return {
       mapName,
       totalFound: 0,
+      legacyDemosWithoutSteamId: 0,
       points: [],
       availableDemos: [],
       note: "Leitura de pontos reais disponível apenas dentro do app desktop (Wails).",
@@ -349,6 +351,7 @@ export async function getMapMovementPoints(
     demoSha256: res?.demoSha256,
     sourceFile: res?.sourceFile,
     totalFound: res?.totalFound ?? 0,
+    legacyDemosWithoutSteamId: res?.legacyDemosWithoutSteamId ?? 0,
     points: Array.isArray(res?.points) ? res.points : [],
     availableDemos: Array.isArray(res?.availableDemos) ? res.availableDemos : [],
     note: res?.note,

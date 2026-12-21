@@ -287,23 +287,58 @@ type RoundPhaseSummary struct {
 }
 
 // WeaponClassRow resume o desempenho de uma das 7 categorias de arma.
+// WeaponDetailRow expõe métricas de uma arma específica dentro de uma categoria.
+type WeaponDetailRow struct {
+	Name          string  `json:"name"`
+	Category      string  `json:"category"`
+	Kills         int     `json:"kills"`
+	Deaths        int     `json:"deaths"`
+	KD            float64 `json:"kd"`
+	Headshots     int     `json:"headshots"`
+	HeadshotPct   float64 `json:"headshotPct"`
+	Damage        int     `json:"damage"`
+	Hits          int     `json:"hits"`
+	Shots         int     `json:"shots"`
+	AccuracyPct   float64 `json:"accuracyPct"`
+	OpeningKills  int     `json:"openingKills"`
+	OpeningDeaths int     `json:"openingDeaths"`
+	OpeningDiff   int     `json:"openingDiff"`
+	RoundsUsed    int     `json:"roundsUsed"`
+}
+
+// BestMapWeapon identifica a arma de melhor desempenho em um mapa no modo "Todos os mapas".
+type BestMapWeapon struct {
+	MapName      string  `json:"mapName"`
+	MatchesCount int     `json:"matchesCount"`
+	WeaponName   string  `json:"weaponName"`
+	Category     string  `json:"category"`
+	Kills        int     `json:"kills"`
+	Deaths       int     `json:"deaths"`
+	KD           float64 `json:"kd"`
+	HeadshotPct  float64 `json:"headshotPct"`
+	Damage       int     `json:"damage"`
+	LowSample    bool    `json:"lowSample"`
+	Note         string  `json:"note,omitempty"`
+}
+
 type WeaponClassRow struct {
-	Key            string  `json:"key"`
-	Label          string  `json:"label"`
-	Kills          int     `json:"kills"`
-	Deaths         int     `json:"deaths"`
-	KD             float64 `json:"kd"`
-	Headshots      int     `json:"headshots"`
-	HeadshotPct    float64 `json:"headshotPct"`
-	Damage         int     `json:"damage"`
-	DamageSharePct float64 `json:"damageSharePct"`
-	Hits           int     `json:"hits"`
-	Shots          int     `json:"shots"`
-	AccuracyPct    float64 `json:"accuracyPct"`
-	OpeningKills   int     `json:"openingKills"`
-	OpeningDeaths  int     `json:"openingDeaths"`
-	OpeningDiff    int     `json:"openingDiff"`
-	RoundsUsed     int     `json:"roundsUsed"`
+	Key            string            `json:"key"`
+	Label          string            `json:"label"`
+	Kills          int               `json:"kills"`
+	Deaths         int               `json:"deaths"`
+	KD             float64           `json:"kd"`
+	Headshots      int               `json:"headshots"`
+	HeadshotPct    float64           `json:"headshotPct"`
+	Damage         int               `json:"damage"`
+	DamageSharePct float64           `json:"damageSharePct"`
+	Hits           int               `json:"hits"`
+	Shots          int               `json:"shots"`
+	AccuracyPct    float64           `json:"accuracyPct"`
+	OpeningKills   int               `json:"openingKills"`
+	OpeningDeaths  int               `json:"openingDeaths"`
+	OpeningDiff    int               `json:"openingDiff"`
+	RoundsUsed     int               `json:"roundsUsed"`
+	Weapons        []WeaponDetailRow `json:"weapons"`
 }
 
 // WeaponUsageReport consolida o uso e eficiência por tipo de arma no recorte ativo.
@@ -316,6 +351,7 @@ type WeaponUsageReport struct {
 	Insight     string           `json:"insight"`
 	InsightTone string           `json:"insightTone"` // "ok" | "attention" | "neutral"
 	Categories  []WeaponClassRow `json:"categories"`
+	BestByMap   []BestMapWeapon  `json:"bestByMap"`
 }
 
 // PlayerRolePrefs armazena preferências manuais complementares do jogador (ex.: IGL / Capitão).
@@ -1659,9 +1695,193 @@ func addWeaponCategoryMap(dst *parser.WeaponCategoryMap, src parser.WeaponCatego
 	addWeaponCategoryStat(&dst.Shotgun, src.Shotgun)
 	addWeaponCategoryStat(&dst.Heavy, src.Heavy)
 	addWeaponCategoryStat(&dst.UtilityOther, src.UtilityOther)
+	if len(src.ByWeapon) > 0 {
+		if dst.ByWeapon == nil {
+			dst.ByWeapon = map[string]parser.WeaponDetailStat{}
+		}
+		for name, st := range src.ByWeapon {
+			cur := dst.ByWeapon[name]
+			if cur.Category == "" {
+				cur.Category = st.Category
+			}
+			cur.Kills += st.Kills
+			cur.Deaths += st.Deaths
+			cur.Headshots += st.Headshots
+			cur.Damage += st.Damage
+			cur.Hits += st.Hits
+			cur.Shots += st.Shots
+			cur.OpeningKills += st.OpeningKills
+			cur.OpeningDeaths += st.OpeningDeaths
+			cur.RoundsUsed += st.RoundsUsed
+			dst.ByWeapon[name] = cur
+		}
+	}
 }
 
-func buildWeaponUsageReport(side string, m parser.WeaponCategoryMap, hasField bool) WeaponUsageReport {
+type mapWeaponInput struct {
+	mapName      string
+	matchesCount int
+	weapons      parser.WeaponCategoryMap
+	hasWeapons   bool
+}
+
+func weaponCategoryLabel(key string) string {
+	switch key {
+	case "rifle":
+		return "Rifle"
+	case "sniper":
+		return "AWP / Sniper"
+	case "smg":
+		return "SMG"
+	case "pistol":
+		return "Pistol"
+	case "shotgun":
+		return "Shotgun"
+	case "heavy":
+		return "Heavy"
+	default:
+		return "Utility / Outros"
+	}
+}
+
+func buildWeaponDetailRows(byWeapon map[string]parser.WeaponDetailStat, categoryKey string) []WeaponDetailRow {
+	rows := []WeaponDetailRow{}
+	for name, st := range byWeapon {
+		if st.Category != categoryKey {
+			continue
+		}
+		if st.Kills == 0 && st.Deaths == 0 && st.Damage == 0 && st.RoundsUsed == 0 && st.Shots == 0 {
+			continue
+		}
+		kd := float64(st.Kills)
+		if st.Deaths > 0 {
+			kd = float64(st.Kills) / float64(st.Deaths)
+		}
+		hsPct := 0.0
+		if st.Kills > 0 {
+			hsPct = (float64(st.Headshots) / float64(st.Kills)) * 100.0
+		}
+		accPct := 0.0
+		if st.Shots > 0 {
+			accPct = (float64(st.Hits) / float64(st.Shots)) * 100.0
+		}
+		rows = append(rows, WeaponDetailRow{
+			Name:          name,
+			Category:      categoryKey,
+			Kills:         st.Kills,
+			Deaths:        st.Deaths,
+			KD:            kd,
+			Headshots:     st.Headshots,
+			HeadshotPct:   hsPct,
+			Damage:        st.Damage,
+			Hits:          st.Hits,
+			Shots:         st.Shots,
+			AccuracyPct:   accPct,
+			OpeningKills:  st.OpeningKills,
+			OpeningDeaths: st.OpeningDeaths,
+			OpeningDiff:   st.OpeningKills - st.OpeningDeaths,
+			RoundsUsed:    st.RoundsUsed,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Damage != rows[j].Damage {
+			return rows[i].Damage > rows[j].Damage
+		}
+		if rows[i].Kills != rows[j].Kills {
+			return rows[i].Kills > rows[j].Kills
+		}
+		if rows[i].RoundsUsed != rows[j].RoundsUsed {
+			return rows[i].RoundsUsed > rows[j].RoundsUsed
+		}
+		return rows[i].Name < rows[j].Name
+	})
+	return rows
+}
+
+func buildBestWeaponsByMap(inputs []mapWeaponInput) []BestMapWeapon {
+	out := []BestMapWeapon{}
+	for _, inp := range inputs {
+		if !inp.hasWeapons || len(inp.weapons.ByWeapon) == 0 {
+			continue
+		}
+		type cand struct {
+			name string
+			st   parser.WeaponDetailStat
+			kd   float64
+			elig bool
+		}
+		cands := []cand{}
+		for name, st := range inp.weapons.ByWeapon {
+			if st.Category == "utility_other" || st.Category == "" {
+				continue
+			}
+			if st.Kills == 0 && st.Damage == 0 {
+				continue
+			}
+			kd := float64(st.Kills)
+			if st.Deaths > 0 {
+				kd = float64(st.Kills) / float64(st.Deaths)
+			}
+			elig := st.Kills >= 3 || st.Damage >= 250
+			cands = append(cands, cand{name: name, st: st, kd: kd, elig: elig})
+		}
+		if len(cands) == 0 {
+			continue
+		}
+		sort.Slice(cands, func(i, j int) bool {
+			if cands[i].elig != cands[j].elig {
+				return cands[i].elig
+			}
+			iK3 := cands[i].st.Kills >= 3
+			jK3 := cands[j].st.Kills >= 3
+			if iK3 != jK3 {
+				return iK3
+			}
+			if cands[i].kd != cands[j].kd {
+				return cands[i].kd > cands[j].kd
+			}
+			if cands[i].st.Kills != cands[j].st.Kills {
+				return cands[i].st.Kills > cands[j].st.Kills
+			}
+			if cands[i].st.Damage != cands[j].st.Damage {
+				return cands[i].st.Damage > cands[j].st.Damage
+			}
+			return cands[i].name < cands[j].name
+		})
+		best := cands[0]
+		hsPct := 0.0
+		if best.st.Kills > 0 {
+			hsPct = (float64(best.st.Headshots) / float64(best.st.Kills)) * 100.0
+		}
+		lowSample := !best.elig || best.st.Kills < 3
+		note := ""
+		if lowSample {
+			note = "Amostra baixa (< 3 abates)"
+		}
+		out = append(out, BestMapWeapon{
+			MapName:      inp.mapName,
+			MatchesCount: inp.matchesCount,
+			WeaponName:   best.name,
+			Category:     weaponCategoryLabel(best.st.Category),
+			Kills:        best.st.Kills,
+			Deaths:       best.st.Deaths,
+			KD:           best.kd,
+			HeadshotPct:  hsPct,
+			Damage:       best.st.Damage,
+			LowSample:    lowSample,
+			Note:         note,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].MatchesCount != out[j].MatchesCount {
+			return out[i].MatchesCount > out[j].MatchesCount
+		}
+		return out[i].MapName < out[j].MapName
+	})
+	return out
+}
+
+func buildWeaponUsageReport(side string, m parser.WeaponCategoryMap, hasField bool, activeMap string, mapInputs []mapWeaponInput) WeaponUsageReport {
 	raw := []struct {
 		key   string
 		label string
@@ -1722,7 +1942,13 @@ func buildWeaponUsageReport(side string, m parser.WeaponCategoryMap, hasField bo
 			OpeningDeaths:  st.OpeningDeaths,
 			OpeningDiff:    st.OpeningKills - st.OpeningDeaths,
 			RoundsUsed:     st.RoundsUsed,
+			Weapons:        buildWeaponDetailRows(m.ByWeapon, r.key),
 		})
+	}
+
+	bestByMap := []BestMapWeapon{}
+	if activeMap == "" {
+		bestByMap = buildBestWeaponsByMap(mapInputs)
 	}
 
 	if !hasField || len(rows) == 0 {
@@ -1732,6 +1958,7 @@ func buildWeaponUsageReport(side string, m parser.WeaponCategoryMap, hasField bo
 			Insight:     "Sem dados por tipo de arma neste recorte. Reimporte a demo para coletar Rifle, AWP/Sniper, SMG e Pistol.",
 			InsightTone: "neutral",
 			Categories:  []WeaponClassRow{},
+			BestByMap:   bestByMap,
 		}
 	}
 
@@ -1767,6 +1994,7 @@ func buildWeaponUsageReport(side string, m parser.WeaponCategoryMap, hasField bo
 		Insight:     insight,
 		InsightTone: tone,
 		Categories:  rows,
+		BestByMap:   bestByMap,
 	}
 }
 
@@ -1921,20 +2149,22 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	matches := []CoachMatchCard{}
 	allMoments := []CombatMoment{}
 	type mapAcc struct {
-		matches   int
-		won       int
-		lost      int
-		ctPlayed  int
-		ctWon     int
-		tPlayed   int
-		tWon      int
-		kills     int
-		deaths    int
-		adrSum    float64
-		adrCount  int
-		winRates  []float64
-		issueHits map[string]int
-		zoneHits  map[string]int
+		matches    int
+		won        int
+		lost       int
+		ctPlayed   int
+		ctWon      int
+		tPlayed    int
+		tWon       int
+		kills      int
+		deaths     int
+		adrSum     float64
+		adrCount   int
+		winRates   []float64
+		issueHits  map[string]int
+		zoneHits   map[string]int
+		weapons    parser.WeaponCategoryMap
+		hasWeapons bool
 	}
 	mapStats := map[string]*mapAcc{}
 
@@ -2169,6 +2399,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 					hasWeaponData = true
 					sel := selectSideWeaponStats(ws, activeSide)
 					addWeaponCategoryMap(&weaponAcc, sel)
+					ma.hasWeapons = true
+					addWeaponCategoryMap(&ma.weapons, sel)
 				}
 			}
 			if bundle.EconomySignals != nil {
@@ -2619,10 +2851,19 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		roleInput.FlashAssists = flashAcc.FlashAssists
 		roleInput.HasFlashStats = true
 	}
+	mapWeaponInputs := make([]mapWeaponInput, 0, len(mapStats))
+	for mName, ma := range mapStats {
+		mapWeaponInputs = append(mapWeaponInputs, mapWeaponInput{
+			mapName:      mName,
+			matchesCount: ma.matches,
+			weapons:      ma.weapons,
+			hasWeapons:   ma.hasWeapons,
+		})
+	}
 	hitgroupStats := buildHitGroupStats(activeSide, bodyAcc, hasBodyData)
 	flashSummary := buildFlashSummary(activeSide, flashAcc, hasFlashData, utilDeaths, utilTotal)
 	roundPhases := buildRoundPhaseSummary(activeSide, phaseAcc, hasPhaseData)
-	weaponStats := buildWeaponUsageReport(activeSide, weaponAcc, hasWeaponData)
+	weaponStats := buildWeaponUsageReport(activeSide, weaponAcc, hasWeaponData, activeMap, mapWeaponInputs)
 
 	roleProfile := ComputeRoleAffinity(roleInput)
 	isIGL := readIsIGL(db, activeSID)

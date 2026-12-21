@@ -96,15 +96,30 @@ type WeaponCategoryStat struct {
 	RoundsUsed    int `json:"rounds_used"`
 }
 
-// WeaponCategoryMap separa as estatísticas nas 7 categorias oficiais de arma.
+// WeaponDetailStat agrega métricas de combate e uso para uma arma específica.
+type WeaponDetailStat struct {
+	Category      string `json:"category"`
+	Kills         int    `json:"kills"`
+	Deaths        int    `json:"deaths"`
+	Headshots     int    `json:"headshots"`
+	Damage        int    `json:"damage"`
+	Hits          int    `json:"hits"`
+	Shots         int    `json:"shots"`
+	OpeningKills  int    `json:"opening_kills"`
+	OpeningDeaths int    `json:"opening_deaths"`
+	RoundsUsed    int    `json:"rounds_used"`
+}
+
+// WeaponCategoryMap separa as estatísticas nas 7 categorias oficiais de arma e por arma específica.
 type WeaponCategoryMap struct {
-	Rifle        WeaponCategoryStat `json:"rifle"`
-	Sniper       WeaponCategoryStat `json:"sniper"`
-	SMG          WeaponCategoryStat `json:"smg"`
-	Pistol       WeaponCategoryStat `json:"pistol"`
-	Shotgun      WeaponCategoryStat `json:"shotgun"`
-	Heavy        WeaponCategoryStat `json:"heavy"`
-	UtilityOther WeaponCategoryStat `json:"utility_other"`
+	Rifle        WeaponCategoryStat          `json:"rifle"`
+	Sniper       WeaponCategoryStat          `json:"sniper"`
+	SMG          WeaponCategoryStat          `json:"smg"`
+	Pistol       WeaponCategoryStat          `json:"pistol"`
+	Shotgun      WeaponCategoryStat          `json:"shotgun"`
+	Heavy        WeaponCategoryStat          `json:"heavy"`
+	UtilityOther WeaponCategoryStat          `json:"utility_other"`
+	ByWeapon     map[string]WeaponDetailStat `json:"by_weapon,omitempty"`
 }
 
 // SideWeaponStats separa o uso por categoria de arma em All, CT e TR.
@@ -112,6 +127,95 @@ type SideWeaponStats struct {
 	All WeaponCategoryMap `json:"all"`
 	CT  WeaponCategoryMap `json:"ct"`
 	TR  WeaponCategoryMap `json:"tr"`
+}
+
+// CanonicalWeaponName retorna o nome legível e estável de exibição para um equipamento do CS2.
+func CanonicalWeaponName(w *common.Equipment) string {
+	if w == nil {
+		return ""
+	}
+	switch w.Type {
+	case common.EqAK47:
+		return "AK-47"
+	case common.EqM4A1:
+		return "M4A1-S"
+	case common.EqM4A4:
+		return "M4A4"
+	case common.EqAWP:
+		return "AWP"
+	case common.EqSSG08:
+		return "SSG 08"
+	case common.EqScar20:
+		return "SCAR-20"
+	case common.EqG3SG1:
+		return "G3SG1"
+	case common.EqAUG:
+		return "AUG"
+	case common.EqSG553:
+		return "SG 553"
+	case common.EqGalil:
+		return "Galil AR"
+	case common.EqFamas:
+		return "FAMAS"
+	case common.EqUSP:
+		return "USP-S"
+	case common.EqP2000:
+		return "P2000"
+	case common.EqGlock:
+		return "Glock-18"
+	case common.EqDeagle:
+		return "Desert Eagle"
+	case common.EqP250:
+		return "P250"
+	case common.EqFiveSeven:
+		return "Five-SeveN"
+	case common.EqTec9:
+		return "Tec-9"
+	case common.EqCZ:
+		return "CZ75-Auto"
+	case common.EqDualBerettas:
+		return "Dual Berettas"
+	case common.EqRevolver:
+		return "R8 Revolver"
+	case common.EqMP9:
+		return "MP9"
+	case common.EqMac10:
+		return "MAC-10"
+	case common.EqMP7:
+		return "MP7"
+	case common.EqMP5:
+		return "MP5-SD"
+	case common.EqUMP:
+		return "UMP-45"
+	case common.EqP90:
+		return "P90"
+	case common.EqBizon:
+		return "PP-Bizon"
+	case common.EqNova:
+		return "Nova"
+	case common.EqXM1014:
+		return "XM1014"
+	case common.EqSwag7:
+		return "MAG-7"
+	case common.EqSawedOff:
+		return "Sawed-Off"
+	case common.EqM249:
+		return "M249"
+	case common.EqNegev:
+		return "Negev"
+	case common.EqHE:
+		return "HE Grenade"
+	case common.EqMolotov:
+		return "Molotov"
+	case common.EqIncendiary:
+		return "Incendiary"
+	case common.EqKnife:
+		return "Knife"
+	case common.EqZeus:
+		return "Zeus x27"
+	default:
+		return strings.TrimSpace(w.String())
+	}
 }
 
 // ClassifyWeaponCategory mapeia um equipamento do CS2 para uma das 7 categorias:
@@ -163,11 +267,11 @@ func WeaponCategoryBucket(m *WeaponCategoryMap, category string) *WeaponCategory
 	}
 }
 
-func primaryWeaponCategory(pl *common.Player) string {
+func primaryWeaponEquipment(pl *common.Player) *common.Equipment {
 	if pl == nil {
-		return ""
+		return nil
 	}
-	best := ""
+	var best *common.Equipment
 	bestRank := 0
 	for _, w := range pl.Weapons() {
 		if w == nil {
@@ -185,10 +289,53 @@ func primaryWeaponCategory(pl *common.Player) string {
 		}
 		if rank > bestRank {
 			bestRank = rank
-			best = cat
+			best = w
 		}
 	}
 	return best
+}
+
+func primaryWeaponCategory(pl *common.Player) string {
+	w := primaryWeaponEquipment(pl)
+	if w == nil {
+		return ""
+	}
+	return ClassifyWeaponCategory(w)
+}
+
+func applyByWeaponStat(m *WeaponCategoryMap, name string, category string, fn func(*WeaponCategoryStat)) {
+	if m == nil || name == "" || fn == nil {
+		return
+	}
+	if m.ByWeapon == nil {
+		m.ByWeapon = map[string]WeaponDetailStat{}
+	}
+	cur := m.ByWeapon[name]
+	if cur.Category == "" {
+		cur.Category = category
+	}
+	tmp := WeaponCategoryStat{
+		Kills:         cur.Kills,
+		Deaths:        cur.Deaths,
+		Headshots:     cur.Headshots,
+		Damage:        cur.Damage,
+		Hits:          cur.Hits,
+		Shots:         cur.Shots,
+		OpeningKills:  cur.OpeningKills,
+		OpeningDeaths: cur.OpeningDeaths,
+		RoundsUsed:    cur.RoundsUsed,
+	}
+	fn(&tmp)
+	cur.Kills = tmp.Kills
+	cur.Deaths = tmp.Deaths
+	cur.Headshots = tmp.Headshots
+	cur.Damage = tmp.Damage
+	cur.Hits = tmp.Hits
+	cur.Shots = tmp.Shots
+	cur.OpeningKills = tmp.OpeningKills
+	cur.OpeningDeaths = tmp.OpeningDeaths
+	cur.RoundsUsed = tmp.RoundsUsed
+	m.ByWeapon[name] = cur
 }
 
 func recordWeaponStat(s *SideWeaponStats, team common.Team, category string, fn func(*WeaponCategoryStat)) {
@@ -206,6 +353,24 @@ func recordWeaponStat(s *SideWeaponStats, team common.Team, category string, fn 
 		if b := WeaponCategoryBucket(&s.TR, category); b != nil {
 			fn(b)
 		}
+	}
+}
+
+func recordEquipmentStat(s *SideWeaponStats, team common.Team, w *common.Equipment, fn func(*WeaponCategoryStat)) {
+	if s == nil || fn == nil {
+		return
+	}
+	category := ClassifyWeaponCategory(w)
+	recordWeaponStat(s, team, category, fn)
+	name := CanonicalWeaponName(w)
+	if name == "" {
+		return
+	}
+	applyByWeaponStat(&s.All, name, category, fn)
+	if team == common.TeamCounterTerrorists {
+		applyByWeaponStat(&s.CT, name, category, fn)
+	} else if team == common.TeamTerrorists {
+		applyByWeaponStat(&s.TR, name, category, fn)
 	}
 }
 
@@ -570,8 +735,8 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			acc.RoundsPlayed++
 			acc.TotalSpent += pl.MoneySpentThisRound()
 			equip := pl.EquipmentValueCurrent()
-			if primaryCat := primaryWeaponCategory(pl); primaryCat != "" {
-				recordWeaponStat(acc.WeaponStats, pl.Team, primaryCat, func(st *WeaponCategoryStat) {
+			if primaryEq := primaryWeaponEquipment(pl); primaryEq != nil {
+				recordEquipmentStat(acc.WeaponStats, pl.Team, primaryEq, func(st *WeaponCategoryStat) {
 					st.RoundsUsed++
 				})
 			}
@@ -671,8 +836,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			return
 		}
 		if shooter := getPlayer(e.Shooter); shooter != nil {
-			cat := ClassifyWeaponCategory(e.Weapon)
-			recordWeaponStat(shooter.WeaponStats, e.Shooter.Team, cat, func(st *WeaponCategoryStat) {
+			recordEquipmentStat(shooter.WeaponStats, e.Shooter.Team, e.Weapon, func(st *WeaponCategoryStat) {
 				st.Shots++
 			})
 		}
@@ -693,8 +857,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if att := getPlayer(e.Attacker); att != nil {
 			att.DamageDealt += dmg
 			if dmg > 0 {
-				wCat := ClassifyWeaponCategory(e.Weapon)
-				recordWeaponStat(att.WeaponStats, e.Attacker.Team, wCat, func(st *WeaponCategoryStat) {
+				recordEquipmentStat(att.WeaponStats, e.Attacker.Team, e.Weapon, func(st *WeaponCategoryStat) {
 					st.Damage += dmg
 					if IsFirearmWeapon(e.Weapon) {
 						st.Hits++
@@ -781,8 +944,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				if e.IsHeadshot {
 					killer.Headshots++
 				}
-				kCat := ClassifyWeaponCategory(e.Weapon)
-				recordWeaponStat(killer.WeaponStats, e.Killer.Team, kCat, func(st *WeaponCategoryStat) {
+				recordEquipmentStat(killer.WeaponStats, e.Killer.Team, e.Weapon, func(st *WeaponCategoryStat) {
 					st.Kills++
 					if e.IsHeadshot {
 						st.Headshots++
@@ -828,8 +990,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 
 		if e.Victim != nil && victim != nil {
 			victim.Deaths++
-			vCat := ClassifyWeaponCategory(e.Victim.ActiveWeapon())
-			recordWeaponStat(victim.WeaponStats, e.Victim.Team, vCat, func(st *WeaponCategoryStat) {
+			recordEquipmentStat(victim.WeaponStats, e.Victim.Team, e.Victim.ActiveWeapon(), func(st *WeaponCategoryStat) {
 				st.Deaths++
 			})
 			RecordRoundPhaseEvent(&victim.RoundPhases.All, phase, false)
@@ -910,8 +1071,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if !openingRecorded && e.Killer != nil && e.Victim != nil && e.Killer.Team != e.Victim.Team {
 			openingRecorded = true
 			if killer != nil {
-				okCat := ClassifyWeaponCategory(e.Weapon)
-				recordWeaponStat(killer.WeaponStats, e.Killer.Team, okCat, func(st *WeaponCategoryStat) {
+				recordEquipmentStat(killer.WeaponStats, e.Killer.Team, e.Weapon, func(st *WeaponCategoryStat) {
 					st.OpeningKills++
 				})
 				if e.Killer.Team == common.TeamCounterTerrorists {
@@ -921,8 +1081,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				}
 			}
 			if victim != nil {
-				odCat := ClassifyWeaponCategory(e.Victim.ActiveWeapon())
-				recordWeaponStat(victim.WeaponStats, e.Victim.Team, odCat, func(st *WeaponCategoryStat) {
+				recordEquipmentStat(victim.WeaponStats, e.Victim.Team, e.Victim.ActiveWeapon(), func(st *WeaponCategoryStat) {
 					st.OpeningDeaths++
 				})
 				ctx := strings.TrimSpace(e.Victim.LastPlaceName())

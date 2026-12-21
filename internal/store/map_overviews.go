@@ -182,18 +182,33 @@ type RadarPoint struct {
 type RadarDemoOption struct {
 	DemoSHA256  string `json:"demoSha256"`
 	SourceFile  string `json:"sourceFile"`
-	PointsCount int    `json:"pointsCount"`
+	PointsCount int  `json:"pointsCount"`
+	HasSteamID  bool `json:"hasSteamId"`
 }
 
 // RadarValidationOverlay reúne pontos reais projetados com WorldToRadar para conferência visual do PNG.
 type RadarValidationOverlay struct {
-	MapName        string            `json:"mapName"`
-	DemoSHA256     string            `json:"demoSha256,omitempty"`
-	SourceFile     string            `json:"sourceFile,omitempty"`
-	TotalFound     int               `json:"totalFound"`
-	Points         []RadarPoint      `json:"points"`
-	AvailableDemos []RadarDemoOption `json:"availableDemos"`
-	Note           string            `json:"note,omitempty"`
+	MapName                   string            `json:"mapName"`
+	DemoSHA256                string            `json:"demoSha256,omitempty"`
+	SourceFile                string            `json:"sourceFile,omitempty"`
+	TotalFound                int               `json:"totalFound"`
+	LegacyDemosWithoutSteamID int               `json:"legacyDemosWithoutSteamId"`
+	Points                    []RadarPoint      `json:"points"`
+	AvailableDemos            []RadarDemoOption `json:"availableDemos"`
+	Note                      string            `json:"note,omitempty"`
+}
+
+func demoHasDeathSteamID(points []RadarPoint) bool {
+	hasDeaths := false
+	for _, pt := range points {
+		if pt.Type == "death" {
+			hasDeaths = true
+			if strings.TrimSpace(pt.SteamID) != "" {
+				return true
+			}
+		}
+	}
+	return !hasDeaths
 }
 
 // ProjectParsedPositions converte todos os eventos posicionais de um ParsedDemo usando WorldToRadar.
@@ -222,25 +237,32 @@ func ProjectParsedPositions(parsed *parser.ParsedDemo) RadarValidationOverlay {
 			Round:   ev.Round,
 		})
 	}
+	hasSteamID := demoHasDeathSteamID(pts)
+	legacyCount := 0
 	note := ""
 	demos := []RadarDemoOption{}
 	if len(pts) == 0 {
 		note = "Esta demo ainda não possui coordenadas salvas. Reimporte a demo para capturar spawns, plants e mortes."
 	} else {
+		if !hasSteamID {
+			legacyCount = 1
+		}
 		demos = append(demos, RadarDemoOption{
 			DemoSHA256:  parsed.DemoSHA256,
 			SourceFile:  parsed.SourceFile,
 			PointsCount: len(pts),
+			HasSteamID:  hasSteamID,
 		})
 	}
 	return RadarValidationOverlay{
-		MapName:        strings.ToLower(strings.TrimSpace(parsed.Map)),
-		DemoSHA256:     parsed.DemoSHA256,
-		SourceFile:     parsed.SourceFile,
-		TotalFound:     len(pts),
-		Points:         pts,
-		AvailableDemos: demos,
-		Note:           note,
+		MapName:                   strings.ToLower(strings.TrimSpace(parsed.Map)),
+		DemoSHA256:                parsed.DemoSHA256,
+		SourceFile:                parsed.SourceFile,
+		TotalFound:                len(pts),
+		LegacyDemosWithoutSteamID: legacyCount,
+		Points:                    pts,
+		AvailableDemos:            demos,
+		Note:                      note,
 	}
 }
 
@@ -303,6 +325,7 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 	sawAnyJSON := false
 	available := []RadarDemoOption{}
 	combined := []RadarPoint{}
+	legacyCount := 0
 	var selectedOverlay *RadarValidationOverlay
 
 	for _, sha := range shas {
@@ -323,10 +346,12 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 		if len(ov.Points) == 0 {
 			continue
 		}
+		hasSteamID := demoHasDeathSteamID(ov.Points)
 		available = append(available, RadarDemoOption{
 			DemoSHA256:  parsed.DemoSHA256,
 			SourceFile:  parsed.SourceFile,
 			PointsCount: len(ov.Points),
+			HasSteamID:  hasSteamID,
 		})
 		if targetSHA != "" {
 			if strings.EqualFold(parsed.DemoSHA256, targetSHA) {
@@ -334,6 +359,9 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 				selectedOverlay = &cp
 			}
 		} else {
+			if !hasSteamID {
+				legacyCount++
+			}
 			combined = append(combined, ov.Points...)
 		}
 	}
@@ -360,12 +388,13 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 			demoSHA = ""
 		}
 		return RadarValidationOverlay{
-			MapName:        normMap,
-			DemoSHA256:     demoSHA,
-			SourceFile:     sourceLabel,
-			TotalFound:     len(combined),
-			Points:         combined,
-			AvailableDemos: available,
+			MapName:                   normMap,
+			DemoSHA256:                demoSHA,
+			SourceFile:                sourceLabel,
+			TotalFound:                len(combined),
+			LegacyDemosWithoutSteamID: legacyCount,
+			Points:                    combined,
+			AvailableDemos:            available,
 		}, nil
 	}
 

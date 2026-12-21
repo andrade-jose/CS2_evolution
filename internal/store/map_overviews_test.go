@@ -236,3 +236,79 @@ func TestProjectParsedPositionsAndGetMapRadarPoints(t *testing.T) {
 		t.Fatalf("filtro por demoSHA256 inesperado: %+v", onlySecond)
 	}
 }
+
+func TestGetMapMovementPointsTracksLegacyDemosWithoutSteamID(t *testing.T) {
+	baseDir := t.TempDir()
+	dbPath := filepath.Join(baseDir, DBFileName)
+
+	withSteamID := &parser.ParsedDemo{
+		SchemaVersion: parser.NativeSchemaVersion,
+		DemoSHA256:    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		SourceFile:    "with_sid.dem",
+		Map:           "de_mirage",
+		Tickrate:      64,
+		RoundsTotal:   2,
+		ScoreCT:       1,
+		ScoreTR:       1,
+		Positions: []parser.ParsedPositionEvent{
+			{Type: "death", Side: "CT", SteamID64: "76561198000000111", Label: "Mid", Round: 1, X: 0, Y: 0, Z: 0},
+		},
+		Players: []parser.ParsedPlayer{
+			{SteamID64: "76561198000000111", Name: "PlayerA", RoundsPlayed: 2, Deaths: 1},
+		},
+	}
+	legacyNoSteamID := &parser.ParsedDemo{
+		SchemaVersion: parser.NativeSchemaVersion,
+		DemoSHA256:    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		SourceFile:    "legacy_no_sid.dem",
+		Map:           "de_mirage",
+		Tickrate:      64,
+		RoundsTotal:   2,
+		ScoreCT:       1,
+		ScoreTR:       1,
+		Positions: []parser.ParsedPositionEvent{
+			{Type: "death", Side: "TR", SteamID64: "", Label: "A Site", Round: 1, X: 100, Y: -100, Z: 0},
+		},
+		Players: []parser.ParsedPlayer{
+			{SteamID64: "76561198000000111", Name: "PlayerA", RoundsPlayed: 2, Deaths: 1},
+		},
+	}
+
+	if _, err := SaveAndIndexParsedDemo(baseDir, withSteamID); err != nil {
+		t.Fatalf("erro salvando demo com steamid: %v", err)
+	}
+	if _, err := SaveAndIndexParsedDemo(baseDir, legacyNoSteamID); err != nil {
+		t.Fatalf("erro salvando demo legada: %v", err)
+	}
+
+	all, err := GetMapMovementPoints(dbPath, "de_mirage", "")
+	if err != nil {
+		t.Fatalf("erro consolidando mirage: %v", err)
+	}
+	if all.LegacyDemosWithoutSteamID != 1 {
+		t.Fatalf("esperava LegacyDemosWithoutSteamID=1, obtido %d", all.LegacyDemosWithoutSteamID)
+	}
+	byFile := map[string]bool{}
+	for _, d := range all.AvailableDemos {
+		byFile[d.SourceFile] = d.HasSteamID
+	}
+	if !byFile["with_sid.dem"] || byFile["legacy_no_sid.dem"] {
+		t.Fatalf("flags HasSteamID inesperadas: %+v", all.AvailableDemos)
+	}
+
+	onlyNew, err := GetMapMovementPoints(dbPath, "de_mirage", withSteamID.DemoSHA256)
+	if err != nil {
+		t.Fatalf("erro filtrando demo com steamid: %v", err)
+	}
+	if onlyNew.LegacyDemosWithoutSteamID != 0 {
+		t.Fatalf("esperava LegacyDemosWithoutSteamID=0 para demo nova, obtido %d", onlyNew.LegacyDemosWithoutSteamID)
+	}
+
+	onlyLegacy, err := GetMapMovementPoints(dbPath, "de_mirage", legacyNoSteamID.DemoSHA256)
+	if err != nil {
+		t.Fatalf("erro filtrando demo legada: %v", err)
+	}
+	if onlyLegacy.LegacyDemosWithoutSteamID != 1 {
+		t.Fatalf("esperava LegacyDemosWithoutSteamID=1 para demo legada, obtido %d", onlyLegacy.LegacyDemosWithoutSteamID)
+	}
+}
