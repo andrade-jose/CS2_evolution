@@ -151,3 +151,39 @@ func TestClassifyRoundPhase(t *testing.T) {
 		t.Fatalf("contagem de fases inesperada: %+v", phases)
 	}
 }
+
+func TestClassifyWeaponCategory(t *testing.T) {
+	cases := []struct {
+		eq   common.EquipmentType
+		want string
+	}{
+		{common.EqAK47, "rifle"},
+		{common.EqM4A1, "rifle"},
+		{common.EqGalil, "rifle"},
+		{common.EqAUG, "rifle"},
+		{common.EqAWP, "sniper"},
+		{common.EqSSG08, "sniper"},
+		{common.EqScar20, "sniper"},
+		{common.EqMP9, "smg"},
+		{common.EqMac10, "smg"},
+		{common.EqGlock, "pistol"},
+		{common.EqDeagle, "pistol"},
+		{common.EqNova, "shotgun"},
+		{common.EqXM1014, "shotgun"},
+		{common.EqSwag7, "shotgun"},
+		{common.EqM249, "heavy"},
+		{common.EqNegev, "heavy"},
+		{common.EqHE, "utility_other"},
+		{common.EqMolotov, "utility_other"},
+		{common.EqKnife, "utility_other"},
+		{common.EqZeus, "utility_other"},
+	}
+	for _, tc := range cases {
+		if got := ClassifyWeaponCategory(&common.Equipment{Type: tc.eq}); got != tc.want {
+			t.Errorf("ClassifyWeaponCategory(%v) = %q, want %q", tc.eq, got, tc.want)
+		}
+	}
+	if got := ClassifyWeaponCategory(nil); got != "utility_other" {
+		t.Errorf("ClassifyWeaponCategory(nil) = %q, want utility_other", got)
+	}
+}

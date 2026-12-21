@@ -425,6 +425,92 @@ export namespace store {
 	        this.note = source["note"];
 	    }
 	}
+	export class WeaponClassRow {
+	    key: string;
+	    label: string;
+	    kills: number;
+	    deaths: number;
+	    kd: number;
+	    headshots: number;
+	    headshotPct: number;
+	    damage: number;
+	    damageSharePct: number;
+	    hits: number;
+	    shots: number;
+	    accuracyPct: number;
+	    openingKills: number;
+	    openingDeaths: number;
+	    openingDiff: number;
+	    roundsUsed: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new WeaponClassRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.kills = source["kills"];
+	        this.deaths = source["deaths"];
+	        this.kd = source["kd"];
+	        this.headshots = source["headshots"];
+	        this.headshotPct = source["headshotPct"];
+	        this.damage = source["damage"];
+	        this.damageSharePct = source["damageSharePct"];
+	        this.hits = source["hits"];
+	        this.shots = source["shots"];
+	        this.accuracyPct = source["accuracyPct"];
+	        this.openingKills = source["openingKills"];
+	        this.openingDeaths = source["openingDeaths"];
+	        this.openingDiff = source["openingDiff"];
+	        this.roundsUsed = source["roundsUsed"];
+	    }
+	}
+	export class WeaponUsageReport {
+	    side: string;
+	    hasData: boolean;
+	    totalKills: number;
+	    totalDamage: number;
+	    topCategory: string;
+	    insight: string;
+	    insightTone: string;
+	    categories: WeaponClassRow[];
+	
+	    static createFrom(source: any = {}) {
+	        return new WeaponUsageReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.side = source["side"];
+	        this.hasData = source["hasData"];
+	        this.totalKills = source["totalKills"];
+	        this.totalDamage = source["totalDamage"];
+	        this.topCategory = source["topCategory"];
+	        this.insight = source["insight"];
+	        this.insightTone = source["insightTone"];
+	        this.categories = this.convertValues(source["categories"], WeaponClassRow);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class RoundPhaseBucket {
 	    key: string;
 	    label: string;
@@ -770,6 +856,7 @@ export namespace store {
 	    hitgroupStats?: HitGroupStats;
 	    flashSummary?: FlashSummary;
 	    roundPhases?: RoundPhaseSummary;
+	    weaponStats?: WeaponUsageReport;
 	    primaryKpis: CoachKpi[];
 	    teamContext?: TeamContext;
 	    trainingPlan: CoachCallout[];
@@ -808,6 +895,7 @@ export namespace store {
 	        this.hitgroupStats = this.convertValues(source["hitgroupStats"], HitGroupStats);
 	        this.flashSummary = this.convertValues(source["flashSummary"], FlashSummary);
 	        this.roundPhases = this.convertValues(source["roundPhases"], RoundPhaseSummary);
+	        this.weaponStats = this.convertValues(source["weaponStats"], WeaponUsageReport);
 	        this.primaryKpis = this.convertValues(source["primaryKpis"], CoachKpi);
 	        this.teamContext = this.convertValues(source["teamContext"], TeamContext);
 	        this.trainingPlan = this.convertValues(source["trainingPlan"], CoachCallout);
@@ -1058,6 +1146,8 @@ export namespace store {
 	        this.boardJson = source["boardJson"];
 	    }
 	}
+	
+	
 	
 	
 

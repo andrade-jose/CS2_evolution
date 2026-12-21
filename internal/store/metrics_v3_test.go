@@ -27,6 +27,9 @@ func TestLegacyJSONFallbackSafe(t *testing.T) {
 		if ov.RoundPhases == nil || ov.RoundPhases.HasData || len(ov.RoundPhases.Phases) != 3 {
 			t.Fatalf("fallback RoundPhases inesperado (%s): %+v", side, ov.RoundPhases)
 		}
+		if ov.WeaponStats == nil || ov.WeaponStats.HasData || len(ov.WeaponStats.Categories) != 0 {
+			t.Fatalf("fallback WeaponStats inesperado (%s): %+v", side, ov.WeaponStats)
+		}
 	}
 }
 
@@ -119,6 +122,21 @@ func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 						LateKills: 3, LateDeaths: 2,
 					},
 				},
+				WeaponStats: &parser.SideWeaponStats{
+					All: parser.WeaponCategoryMap{
+						Rifle:  parser.WeaponCategoryStat{Kills: 10, Deaths: 7, Headshots: 5, Damage: 1050, Hits: 24, Shots: 80, OpeningKills: 2, OpeningDeaths: 1, RoundsUsed: 14},
+						Sniper: parser.WeaponCategoryStat{Kills: 5, Deaths: 2, Headshots: 1, Damage: 510, Hits: 6, Shots: 10, OpeningKills: 1, OpeningDeaths: 0, RoundsUsed: 6},
+						Pistol: parser.WeaponCategoryStat{Kills: 4, Deaths: 6, Headshots: 2, Damage: 240, Hits: 9, Shots: 30, OpeningKills: 0, OpeningDeaths: 2, RoundsUsed: 4},
+					},
+					CT: parser.WeaponCategoryMap{
+						Sniper: parser.WeaponCategoryStat{Kills: 5, Deaths: 2, Headshots: 1, Damage: 510, Hits: 6, Shots: 10, OpeningKills: 1, OpeningDeaths: 0, RoundsUsed: 6},
+						Rifle:  parser.WeaponCategoryStat{Kills: 3, Deaths: 3, Headshots: 1, Damage: 320, Hits: 8, Shots: 25, RoundsUsed: 4},
+					},
+					TR: parser.WeaponCategoryMap{
+						Rifle:  parser.WeaponCategoryStat{Kills: 7, Deaths: 4, Headshots: 4, Damage: 730, Hits: 16, Shots: 55, OpeningKills: 2, OpeningDeaths: 1, RoundsUsed: 10},
+						Pistol: parser.WeaponCategoryStat{Kills: 4, Deaths: 6, Headshots: 2, Damage: 240, Hits: 9, Shots: 30, OpeningKills: 0, OpeningDeaths: 2, RoundsUsed: 4},
+					},
+				},
 			},
 		},
 	}
@@ -165,6 +183,15 @@ func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 	if ovAll.RoundPhases.Phases[0].Diff != -2 || ovAll.RoundPhases.Phases[1].Diff != 3 || ovAll.RoundPhases.Phases[2].Diff != 3 {
 		t.Fatalf("diffs por fase inesperados: %+v", ovAll.RoundPhases.Phases)
 	}
+	if ovAll.WeaponStats == nil || !ovAll.WeaponStats.HasData || len(ovAll.WeaponStats.Categories) != 3 {
+		t.Fatalf("WeaponStats(all) inesperado: %+v", ovAll.WeaponStats)
+	}
+	if ovAll.WeaponStats.Categories[0].Key != "rifle" || ovAll.WeaponStats.TopCategory != "Rifle" {
+		t.Fatalf("esperava Rifle em 1º no all: %+v", ovAll.WeaponStats.Categories)
+	}
+	if math.Abs(ovAll.WeaponStats.Categories[0].HeadshotPct-50.0) > 0.01 || math.Abs(ovAll.WeaponStats.Categories[0].AccuracyPct-30.0) > 0.01 {
+		t.Fatalf("HS%%/precisão de Rifle inesperados: %+v", ovAll.WeaponStats.Categories[0])
+	}
 
 	// Verifica filtro CT
 	ovCT, err := GetCoachOverview(dbPath, "76561198000000999", "", "ct")
@@ -173,6 +200,9 @@ func TestHitGroupFlashAndRoundPhasesAggregation(t *testing.T) {
 	}
 	if ovCT.HitgroupStats.TotalHits != 10 || ovCT.FlashSummary.EnemiesFlashed != 6 || ovCT.RoundPhases.Phases[0].Kills != 1 {
 		t.Fatalf("recorte CT inesperado: hit=%+v flash=%+v phases=%+v", ovCT.HitgroupStats, ovCT.FlashSummary, ovCT.RoundPhases)
+	}
+	if ovCT.WeaponStats == nil || !ovCT.WeaponStats.HasData || ovCT.WeaponStats.Categories[0].Key != "sniper" {
+		t.Fatalf("esperava Sniper em 1º no CT: %+v", ovCT.WeaponStats)
 	}
 
 	// Verifica reforço de Suporte em ComputeRoleAffinity com flashes

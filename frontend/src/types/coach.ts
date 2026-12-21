@@ -381,6 +381,36 @@ export interface RoundPhaseSummary {
   phases: RoundPhaseBucket[];
 }
 
+export interface WeaponClassRow {
+  key: string;
+  label: string;
+  kills: number;
+  deaths: number;
+  kd: number;
+  headshots: number;
+  headshotPct: number;
+  damage: number;
+  damageSharePct: number;
+  hits: number;
+  shots: number;
+  accuracyPct: number;
+  openingKills: number;
+  openingDeaths: number;
+  openingDiff: number;
+  roundsUsed: number;
+}
+
+export interface WeaponUsageReport {
+  side: SideFilter;
+  hasData: boolean;
+  totalKills: number;
+  totalDamage: number;
+  topCategory: string;
+  insight: string;
+  insightTone: CoachTone;
+  categories: WeaponClassRow[];
+}
+
 export interface CoachOverview {
   players: PlayerIdentity[];
   availableMaps: string[];
@@ -398,6 +428,7 @@ export interface CoachOverview {
   hitgroupStats?: HitGroupStats;
   flashSummary?: FlashSummary;
   roundPhases?: RoundPhaseSummary;
+  weaponStats?: WeaponUsageReport;
   primaryKpis: CoachKpi[];
   teamContext?: TeamContext;
   trainingPlan: CoachCallout[];

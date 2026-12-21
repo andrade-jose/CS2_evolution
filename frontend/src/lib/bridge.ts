@@ -70,8 +70,6 @@ function getWailsApp(): WailsAppBindings | null {
   return window.go?.main?.App ?? null;
 }
 
-export const isWailsRuntime = (): boolean => getWailsApp() !== null;
-
 const emptyOverview: CoachOverview = {
   players: [],
   availableMaps: [],

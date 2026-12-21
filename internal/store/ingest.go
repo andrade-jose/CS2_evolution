@@ -221,6 +221,7 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 			},
 			"body_hitgroups": pl.BodyHitGroups,
 			"round_phases":   pl.RoundPhases,
+			"weapon_stats":   pl.WeaponStats,
 		},
 		"economy_signals": map[string]any{
 			"individual_economy": map[string]any{

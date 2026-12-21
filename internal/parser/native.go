@@ -83,6 +83,132 @@ type SideRoundPhases struct {
 	TR  PhaseKillsDeaths `json:"tr"`
 }
 
+// WeaponCategoryStat agrega métricas de combate e uso para uma categoria de arma.
+type WeaponCategoryStat struct {
+	Kills         int `json:"kills"`
+	Deaths        int `json:"deaths"`
+	Headshots     int `json:"headshots"`
+	Damage        int `json:"damage"`
+	Hits          int `json:"hits"`
+	Shots         int `json:"shots"`
+	OpeningKills  int `json:"opening_kills"`
+	OpeningDeaths int `json:"opening_deaths"`
+	RoundsUsed    int `json:"rounds_used"`
+}
+
+// WeaponCategoryMap separa as estatísticas nas 7 categorias oficiais de arma.
+type WeaponCategoryMap struct {
+	Rifle        WeaponCategoryStat `json:"rifle"`
+	Sniper       WeaponCategoryStat `json:"sniper"`
+	SMG          WeaponCategoryStat `json:"smg"`
+	Pistol       WeaponCategoryStat `json:"pistol"`
+	Shotgun      WeaponCategoryStat `json:"shotgun"`
+	Heavy        WeaponCategoryStat `json:"heavy"`
+	UtilityOther WeaponCategoryStat `json:"utility_other"`
+}
+
+// SideWeaponStats separa o uso por categoria de arma em All, CT e TR.
+type SideWeaponStats struct {
+	All WeaponCategoryMap `json:"all"`
+	CT  WeaponCategoryMap `json:"ct"`
+	TR  WeaponCategoryMap `json:"tr"`
+}
+
+// ClassifyWeaponCategory mapeia um equipamento do CS2 para uma das 7 categorias:
+// "rifle", "sniper", "smg", "pistol", "shotgun", "heavy" ou "utility_other".
+func ClassifyWeaponCategory(w *common.Equipment) string {
+	if w == nil {
+		return "utility_other"
+	}
+	switch w.Type {
+	case common.EqAWP, common.EqSSG08, common.EqScar20, common.EqG3SG1:
+		return "sniper"
+	case common.EqAK47, common.EqM4A4, common.EqM4A1, common.EqGalil, common.EqFamas, common.EqSG553, common.EqAUG:
+		return "rifle"
+	case common.EqNova, common.EqXM1014, common.EqSwag7, common.EqSawedOff:
+		return "shotgun"
+	case common.EqM249, common.EqNegev:
+		return "heavy"
+	}
+	switch w.Class() {
+	case common.EqClassSMG:
+		return "smg"
+	case common.EqClassPistols:
+		return "pistol"
+	default:
+		return "utility_other"
+	}
+}
+
+// WeaponCategoryBucket retorna o ponteiro do bucket correspondente à categoria.
+func WeaponCategoryBucket(m *WeaponCategoryMap, category string) *WeaponCategoryStat {
+	if m == nil {
+		return nil
+	}
+	switch category {
+	case "rifle":
+		return &m.Rifle
+	case "sniper":
+		return &m.Sniper
+	case "smg":
+		return &m.SMG
+	case "pistol":
+		return &m.Pistol
+	case "shotgun":
+		return &m.Shotgun
+	case "heavy":
+		return &m.Heavy
+	default:
+		return &m.UtilityOther
+	}
+}
+
+func primaryWeaponCategory(pl *common.Player) string {
+	if pl == nil {
+		return ""
+	}
+	best := ""
+	bestRank := 0
+	for _, w := range pl.Weapons() {
+		if w == nil {
+			continue
+		}
+		cat := ClassifyWeaponCategory(w)
+		rank := 0
+		switch cat {
+		case "sniper", "rifle", "heavy":
+			rank = 3
+		case "smg", "shotgun":
+			rank = 2
+		case "pistol":
+			rank = 1
+		}
+		if rank > bestRank {
+			bestRank = rank
+			best = cat
+		}
+	}
+	return best
+}
+
+func recordWeaponStat(s *SideWeaponStats, team common.Team, category string, fn func(*WeaponCategoryStat)) {
+	if s == nil || fn == nil {
+		return
+	}
+	if b := WeaponCategoryBucket(&s.All, category); b != nil {
+		fn(b)
+	}
+	if team == common.TeamCounterTerrorists {
+		if b := WeaponCategoryBucket(&s.CT, category); b != nil {
+			fn(b)
+		}
+	} else if team == common.TeamTerrorists {
+		if b := WeaponCategoryBucket(&s.TR, category); b != nil {
+			fn(b)
+		}
+	}
+}
+
 // ParsedPlayer consolida métricas reais por jogador na partida.
 type ParsedPlayer struct {
 	SteamID64         string             `json:"steamid64"`
@@ -128,6 +254,7 @@ type ParsedPlayer struct {
 	BodyHitGroups     *SideBodyHitGroups `json:"body_hitgroups,omitempty"`
 	FlashStats        *SideFlashMetrics  `json:"flash_stats,omitempty"`
 	RoundPhases       *SideRoundPhases   `json:"round_phases,omitempty"`
+	WeaponStats       *SideWeaponStats   `json:"weapon_stats,omitempty"`
 	ZoneDeaths        map[string]int     `json:"zone_deaths,omitempty"`
 	ZoneUntraded      map[string]int     `json:"zone_untraded,omitempty"`
 	TradeEvidence     []ParsedEvidence   `json:"trade_evidence,omitempty"`
@@ -371,6 +498,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				BodyHitGroups: &SideBodyHitGroups{},
 				FlashStats:    &SideFlashMetrics{},
 				RoundPhases:   &SideRoundPhases{},
+				WeaponStats:   &SideWeaponStats{},
 				ZoneDeaths:    map[string]int{},
 				ZoneUntraded:  map[string]int{},
 			}
@@ -387,6 +515,9 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			}
 			if acc.RoundPhases == nil {
 				acc.RoundPhases = &SideRoundPhases{}
+			}
+			if acc.WeaponStats == nil {
+				acc.WeaponStats = &SideWeaponStats{}
 			}
 		}
 		return acc
@@ -439,6 +570,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			acc.RoundsPlayed++
 			acc.TotalSpent += pl.MoneySpentThisRound()
 			equip := pl.EquipmentValueCurrent()
+			if primaryCat := primaryWeaponCategory(pl); primaryCat != "" {
+				recordWeaponStat(acc.WeaponStats, pl.Team, primaryCat, func(st *WeaponCategoryStat) {
+					st.RoundsUsed++
+				})
+			}
 
 			// Captura spawns dos 2 primeiros rounds para validação visual no radar.
 			if roundNum <= 2 {
@@ -529,6 +665,19 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		}
 	})
 
+	p.RegisterEventHandler(func(e events.WeaponFire) {
+		gs := p.GameState()
+		if gs.IsWarmupPeriod() || roundNum == 0 || e.Shooter == nil || !IsFirearmWeapon(e.Weapon) {
+			return
+		}
+		if shooter := getPlayer(e.Shooter); shooter != nil {
+			cat := ClassifyWeaponCategory(e.Weapon)
+			recordWeaponStat(shooter.WeaponStats, e.Shooter.Team, cat, func(st *WeaponCategoryStat) {
+				st.Shots++
+			})
+		}
+	})
+
 	p.RegisterEventHandler(func(e events.PlayerHurt) {
 		gs := p.GameState()
 		if gs.IsWarmupPeriod() || roundNum == 0 {
@@ -543,6 +692,15 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		}
 		if att := getPlayer(e.Attacker); att != nil {
 			att.DamageDealt += dmg
+			if dmg > 0 {
+				wCat := ClassifyWeaponCategory(e.Weapon)
+				recordWeaponStat(att.WeaponStats, e.Attacker.Team, wCat, func(st *WeaponCategoryStat) {
+					st.Damage += dmg
+					if IsFirearmWeapon(e.Weapon) {
+						st.Hits++
+					}
+				})
+			}
 			if IsFirearmWeapon(e.Weapon) && dmg > 0 {
 				att.HitsTotal++
 				switch e.HitGroup {
@@ -623,6 +781,13 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				if e.IsHeadshot {
 					killer.Headshots++
 				}
+				kCat := ClassifyWeaponCategory(e.Weapon)
+				recordWeaponStat(killer.WeaponStats, e.Killer.Team, kCat, func(st *WeaponCategoryStat) {
+					st.Kills++
+					if e.IsHeadshot {
+						st.Headshots++
+					}
+				})
 				RecordRoundPhaseEvent(&killer.RoundPhases.All, phase, true)
 				if e.Killer.Team == common.TeamCounterTerrorists {
 					killer.CTKills++
@@ -663,6 +828,10 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 
 		if e.Victim != nil && victim != nil {
 			victim.Deaths++
+			vCat := ClassifyWeaponCategory(e.Victim.ActiveWeapon())
+			recordWeaponStat(victim.WeaponStats, e.Victim.Team, vCat, func(st *WeaponCategoryStat) {
+				st.Deaths++
+			})
 			RecordRoundPhaseEvent(&victim.RoundPhases.All, phase, false)
 			zone := strings.TrimSpace(e.Victim.LastPlaceName())
 			if zone != "" {
@@ -741,6 +910,10 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if !openingRecorded && e.Killer != nil && e.Victim != nil && e.Killer.Team != e.Victim.Team {
 			openingRecorded = true
 			if killer != nil {
+				okCat := ClassifyWeaponCategory(e.Weapon)
+				recordWeaponStat(killer.WeaponStats, e.Killer.Team, okCat, func(st *WeaponCategoryStat) {
+					st.OpeningKills++
+				})
 				if e.Killer.Team == common.TeamCounterTerrorists {
 					killer.CTOpeningKills++
 				} else if e.Killer.Team == common.TeamTerrorists {
@@ -748,6 +921,10 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				}
 			}
 			if victim != nil {
+				odCat := ClassifyWeaponCategory(e.Victim.ActiveWeapon())
+				recordWeaponStat(victim.WeaponStats, e.Victim.Team, odCat, func(st *WeaponCategoryStat) {
+					st.OpeningDeaths++
+				})
 				ctx := strings.TrimSpace(e.Victim.LastPlaceName())
 				if e.Victim.Team == common.TeamCounterTerrorists {
 					victim.CTOpeningDeaths++

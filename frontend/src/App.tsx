@@ -31,6 +31,7 @@ import { RoleProfileCard } from "./components/RoleProfileCard";
 import { RoundPhasesCard } from "./components/RoundPhasesCard";
 import { Sidebar } from "./components/Sidebar";
 import { TacticsView } from "./components/TacticsView";
+import { WeaponUsageCard } from "./components/WeaponUsageCard";
 import {
   CtShieldIcon,
   DefuseKitIcon,
@@ -1505,6 +1506,8 @@ export default function App() {
 
                   <HitGroupBodyCard stats={overview.hitgroupStats} side={selectedSide} />
 
+                  <WeaponUsageCard stats={overview.weaponStats} side={selectedSide} />
+
                   <RoundPhasesCard phases={overview.roundPhases} side={selectedSide} />
 
                   {safeCombatHighlights.length > 0 && (
@@ -1675,9 +1678,6 @@ export default function App() {
                   </section>
                 </div>
               )}
-
-              {/* DEC-040: aba legada de Movimentação / Leitura de Mapa removida;
-                  preservamos MapSchematic.tsx e overview.mapComparisons para futuro módulo de alertas de rotação e melhores posições. */}
 
               {section === "partidas" && (
                 <div className="space-y-5">
