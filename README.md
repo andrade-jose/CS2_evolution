@@ -2,7 +2,7 @@
 
 # CS2 Evolution Coach
 
-**Aplicativo desktop *offline-first* para análise de demos, perfil tático e quadro tático 2D no Counter-Strike 2.**
+**Aplicativo desktop *offline-first* para análise de demos, perfil tático, pontos de morte e quadro tático 2D no Counter-Strike 2.**
 
 <p>
   <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
@@ -21,32 +21,34 @@
 
 | Módulo | O que entrega na prática |
 | :--- | :--- |
-| **Combate & Mira** | Mapa corporal `HitGroup` com silhueta SVG (`head`, `chest`, `stomach`, `arms`, `legs` — apenas armas de fogo), alerta de mira baixa e **Fases do Round** (`Início` `1:55–1:35`, `Meio` `1:35–0:50`, `Fim` `0:50–0:00`). |
-| **Economia & Granadas** | Disciplina de compra e Kit CT unificados, **Flash & Utilitárias** (`enemiesFlashed`, `teamFlashed`, `flashAssists`) e utilitárias sobrando na morte. |
-| **Perfil em 2 Dimensões** | Afinidade automática (`AWPer / Rifler / Suporte`, soma 100%) recalculada por lado (`Geral \| CT \| TR`) + toggle manual opcional de **`IGL / Capitão`** persistido no SQLite, integrado às trilhas do **Plano de Treino**. |
-| **Playbook de Táticas** | CRUD 100% offline no SQLite com *seed* inicial nos 5 mapas ativos (`de_mirage`, `de_inferno`, `de_dust2`, `de_nuke`, `de_ancient`), filtrado por mapa, lado (`CT / TR`) e categoria. |
-| **Quadro Tático 2D** | Radares locais em `frontend/public/radars/` com fallback SVG automático, tokens `1–5` arrastáveis com função editável, utilitárias (`Smoke`, `Flash`, `Molotov`), *keyframes* salvos em `board_json` e animação `Play/Pause`. |
-| **Gestão de Demos** | Importação nativa individual ou em lote de pastas (`.dem`, `.bz2`, `.gz`, `.zip`) com isolamento de falhas por arquivo e `ClearMatchHistory` (confirmação em 2 cliques) preservando preferências e táticas. |
+| **Combate & Mira** | Organizado em 3 sub-abas (**Visão & Mira**, **Armas & Dano**, **Posicionamento de Mira**) com `ScopeBadge` global. Inclui **Pontos Positivos** (`positiveSignals` com trava de amostra mínima), padrões recorrentes diversificados por categoria (`ruleId`/`category`), **Fases do Round** (`Início`, `Meio`, `Fim`), relatório por classe + arma específica (`by_weapon`), **Melhor Arma por Mapa** (no modo *Todos os mapas*) e silhueta corporal `HitGroup` em SVG (`head`, `chest`, `stomach`, `arms`, `legs` — apenas armas de fogo). |
+| **Economia & Granadas** | Disciplina de compra e Kit CT unificados (`economyUtility`): taxa de morte com utilitária sobrando (`utilLostDeathRate`), *flash assists* por round (`flashAssistsPerRound`), posse de `defuse kit` no CT (`ctKitRate` / `zeroTeamKitRounds`), desempenho por faixa econômica (`buy_tiers`: `Eco`, `Forçado`, `Compra Cheia` com flag `lowSample`) e bloco **Flash & Utilitárias**. |
+| **Pontos de Morte** | Análise espacial real (`MovementHeatmapView.tsx`) projetada via `WorldToRadar` (`1024×1024`) sobre os PNGs locais. Filtro estrito **Só minhas** por `steamId` (ativo por padrão quando disponível, sinalizando demos legadas sem `steamId`), clusters com recorte `CT`/`TR` e suporte aos andares `Lower`/`Upper` no `de_nuke`, alternando entre **Pontos** e **Calor**. |
+| **Perfil em 2 Dimensões & Plano de Treino** | Afinidade automática (`AWPer / Rifler / Suporte`, soma 100%) por lado (`Geral \| CT \| TR`) + toggle manual de **`IGL / Capitão`** persistido no SQLite. Na aba **Plano de Treino**, combina **Plano Geral** (fundamentos de qualquer função), trilhas por perfil e vídeos curados do YouTube. |
+| **Playbook de Táticas & Quadro Tático 2D** | CRUD 100% offline no SQLite com *seed* inicial nos 5 mapas ativos (`de_mirage`, `de_inferno`, `de_dust2`, `de_nuke`, `de_ancient`). O **Quadro Tático** (`TacticalBoard.tsx`) opera separado de **Pontos de Morte**, com tokens `1–5` arrastáveis, utilitárias (`Smoke`, `Flash`, `Molotov`), *keyframes* salvos em `board_json` e reprodução `Play/Pause`. |
+| **Gestão de Demos** | Importação nativa individual ou em lote de pastas (`.dem`, `.bz2`, `.gz`, `.zip`) com isolamento de falhas por arquivo, comparação lado a lado e `ClearMatchHistory` (confirmação em 2 cliques) preservando preferências e táticas. |
 
 ---
 
-## Arquitetura
+## Arquitetura (pós-Onda 2)
 
 ```mermaid
 flowchart LR
     Demos["Demos Locais (.dem, .bz2, .gz, .zip)"] --> Parser["demoinfocs-golang/v5 (internal/parser/)"]
     Parser --> Cache["Cache JSON (parsed/<sha256>.json)"]
     Parser --> DB["SQLite WAL (%APPDATA%\\CS2Evolution\\history.db)"]
-    Cache --> Backend["Backend Go / Wails (app.go, internal/store/)"]
-    DB --> Backend
-    Backend --> UI["Frontend React / TypeScript (paleta carvão/bronze)"]
+    Cache --> Store["internal/store/ (pool *sql.DB + módulos)"]
+    DB --> Store
+    Store --> App["app.go / main.go (bindings Wails + OnShutdown)"]
+    App --> UI["frontend/src/App.tsx + components/views/"]
 ```
 
-- **Zero dependência externa em runtime:** o app cria automaticamente `%APPDATA%\CS2Evolution\` no Windows (`os.UserConfigDir()`), com deduplicação por `demo_sha256`, `PRAGMA busy_timeout = 5000`, `journal_mode = WAL` e botão **Abrir pasta de dados** na interface.
-- **Compatibilidade segura:** JSONs antigos sem os campos mais recentes (`body_hitgroups`, `flash_impact`, `round_phases` ou `board_json`) continuam abrindo sem erro com fallback seguro.
+- **Pool `*sql.DB` persistente:** `internal/store/db.go` mantém um handle reutilizável por caminho absoluto (`getSharedDB` / `CloseDB` / `CloseAllDBs`), executando `PRAGMA busy_timeout = 5000`, `journal_mode = WAL`, índices secundários, migrações e *seed* apenas uma vez. Todos os handles são fechados no `OnShutdown` do Wails.
+- **Zero dependência externa em runtime:** o app cria automaticamente `%APPDATA%\CS2Evolution\` no Windows (`os.UserConfigDir()`), com deduplicação por `demo_sha256` e botão **Abrir pasta de dados** na interface.
+- **Retrocompatibilidade sem migração de colunas:** JSONs antigos sem `body_hitgroups`, `flash_impact`, `round_phases`, `weapon_stats`/`by_weapon`, `buy_tiers`, `trade_summary` ou `steamid64` posicional abrem sem erro com fallback seguro e slices sempre inicializadas (`[]`).
 
 > [!TIP]
-> Coloque ou substitua os PNGs dos radares em `frontend/public/radars/<map>.png` (ex.: `de_mirage.png`, `de_inferno.png`, `de_dust2.png`, `de_nuke.png`, `de_ancient.png`). O **Quadro Tático** usa `object-contain` preservando a proporção exata da imagem e aplica **fallback SVG esquemático automaticamente** caso algum arquivo não exista.
+> Coloque ou substitua os PNGs dos radares em `frontend/public/radars/<map>.png` (`de_mirage.png`, `de_inferno.png`, `de_dust2.png`, `de_nuke.png`, `de_ancient.png`). O **Quadro Tático** e **Pontos de Morte** usam `object-contain` preservando a proporção da imagem e aplicam fallback SVG esquemático automaticamente se algum arquivo não existir.
 
 ---
 
@@ -77,48 +79,101 @@ npm --prefix frontend install
 
 # Rodar o aplicativo desktop com hot reload (regenera frontend/wailsjs/)
 wails dev
-```
-
-<details>
-<summary><strong>Testes e Build (.exe)</strong></summary>
-
-```powershell
-# Executar todos os testes Go (parser, SQLite, concorrência, perfil e táticas)
-go test -v ./...
-
-# Validar TypeScript e gerar bundle do frontend
-npm --prefix frontend run build
 
 # Gerar executável Windows nativo em build/bin/CS2Evolution.exe
 wails build -platform windows/amd64
 ```
 
-</details>
+---
 
-<details>
-<summary><strong>Estrutura resumida do projeto</strong></summary>
+## Testes e Benchmarks
 
-```text
-CS2_evolution/
-├── app.go                              # Bindings Wails expostos ao frontend
-├── internal/
-│   ├── parser/                         # Descompactação (.dem/.bz2/.gz/.zip) e parser demoinfocs-golang/v5
-│   └── store/                          # SQLite WAL, ingestão em lote, perfil 2D, playbook e board_json
-├── frontend/
-│   ├── public/radars/                  # PNGs locais dos radares dos mapas
-│   └── src/components/                 # TacticalBoard, TacticsView, HitGroupBodyCard, RoundPhasesCard, RoleProfileCard, Sidebar
-└── docs/
-    └── log-decisoes.md                 # Histórico completo de decisões arquiteturais (DEC-001+)
+```powershell
+# Executar todos os testes Go (parser, SQLite, pool, sinais, economia, perfil e táticas)
+go test -v ./...
+
+# Verificação estática Go
+go vet ./...
+
+# Benchmark da visão geral do coach (15 demos × 5 jogadores = 75 linhas)
+go test -run=^$ -bench=BenchmarkGetCoachOverview -benchmem ./internal/store
+
+# Validar TypeScript e gerar bundle de produção do frontend
+npm --prefix frontend run build
 ```
 
-</details>
+Evolução real medida no `BenchmarkGetCoachOverview` (Intel Core i3-10100, Windows):
+
+| Etapa | Tempo / op | Memória / op | Alocações / op |
+| :--- | ---: | ---: | ---: |
+| Linha de base (pré-Onda 1) | 8,26 ms (`8.263.510 ns`) | 1,90 MB (`1.895.954 B`) | 4.436 |
+| Após Onda 1 (índices + queries leves + cache) | 6,65 ms (`6.652.026 ns`) | 0,59 MB (`590.288 B`) | 2.887 |
+| **Após Onda 2 (pool `*sql.DB` + fatiamento)** | **2,22 ms (`2.220.931 ns`)** | **0,58 MB (`583.976 B`)** | **2.657** |
+
+Resultado acumulado: **3,7× mais rápido (−73,1%)**, **−69,2% de memória alocada** e **−40,1% de alocações** por chamada.
 
 ---
 
-## Documentação e Histórico
+## Estrutura do projeto
+
+```text
+CS2_evolution/
+├── main.go                                 # Bootstrap Wails (OnStartup / OnShutdown)
+├── app.go                                  # Bindings Wails e helper único resolveDBPath()
+├── internal/
+│   ├── parser/
+│   │   ├── extract.go                      # Descompactação (.dem/.bz2/.gz/.zip) em dir temporário
+│   │   ├── demo.go                         # Varredura de pastas e formatação auxiliar
+│   │   └── native.go                       # Parser demoinfocs-golang/v5, armas, hitgroups, fases e buy_tiers
+│   └── store/
+│       ├── types.go                        # DTOs públicos, structs JSON internos e helpers puros
+│       ├── db.go                           # Pool *sql.DB (getSharedDB/CloseAllDBs), schema, índices e settings
+│       ├── overview.go                     # GetCoachOverview
+│       ├── match_detail.go                 # GetMatchDetail (busca direta por SHA + SteamID)
+│       ├── role_profile.go                 # ComputeRoleAffinity (AWPer/Rifler/Suporte) e vídeos curados
+│       ├── weapons_report.go               # HitGroup, Flash, Fases, WeaponStats (by_weapon) e BestByMap
+│       ├── metrics_signals.go              # PositiveSignals, EconomyUtilitySummary e diversificação
+│       ├── map_overviews.go                # WorldToRadar (1024×1024) + cache por mtime/size
+│       ├── ingest.go                       # Bundle nativo, JSON em parsed/ e importação em lote
+│       └── tactics.go                      # Playbook offline, seed idempotente, CRUD e board_json
+├── frontend/
+│   ├── public/radars/                      # PNGs locais dos 5 mapas ativos
+│   └── src/
+│       ├── App.tsx                         # Shell/orquestrador enxuto (727 linhas)
+│       ├── lib/bridge.ts                   # Adaptador tipado para bindings Wails
+│       ├── types/coach.ts                  # Contratos TypeScript espelhados do Go
+│       └── components/
+│           ├── views/
+│           │   ├── OverviewSection.tsx     # Aba Início do Coach
+│           │   ├── CombatSection.tsx       # Aba Combate & Mira (3 sub-abas)
+│           │   ├── EconomySection.tsx      # Aba Economia & Granadas
+│           │   ├── TrainingSection.tsx     # Aba Plano de Treino (Geral + Trilhas por Perfil)
+│           │   ├── MatchesSection.tsx      # Aba Partidas & comparação lado a lado
+│           │   ├── MatchDetailView.tsx     # Detalhe isolado de 1 partida
+│           │   └── shared.tsx              # ScopeBadge, WhereToFindDemos e helpers de UI
+│           ├── TacticalBoard.tsx           # Quadro Tático 2D (planejamento manual)
+│           ├── TacticsView.tsx             # Playbook CRUD + alternância para Quadro Tático
+│           ├── MovementHeatmapView.tsx     # Pontos de Morte (dados reais das demos)
+│           ├── WeaponUsageCard.tsx         # Classes + detalhamento by_weapon + Melhor Arma por Mapa
+│           ├── PositiveSignalsCard.tsx     # Pontos Positivos com trava de amostra mínima
+│           ├── EconomyUtilityCard.tsx      # Sobras na morte, flash assists/rd, Kit CT e BuyTiers
+│           ├── HitGroupBodyCard.tsx        # Silhueta SVG de dano por região corporal
+│           ├── RoundPhasesCard.tsx         # Saldo por fase do round (Início/Meio/Fim)
+│           ├── RoleProfileCard.tsx         # Perfil 2D (afinidade + toggle IGL/Capitão)
+│           ├── CoachCards.tsx              # Cards base e TechnicalAuditDrawer
+│           ├── Sidebar.tsx                 # Navegação lateral e filtros globais
+│           ├── ErrorBoundary.tsx           # Isolamento de falhas de renderização
+│           └── TacticalIcons.tsx           # Ícones SVG autorais offline
+└── docs/
+    ├── 02-arquitetura-e-contrato.md        # Arquitetura, índices SQLite e contratos JSON
+    └── log-decisoes.md                     # Histórico completo de decisões (DEC-001+)
+```
+
+---
+
+## Documentação e Dicas
 
 - Decisões técnicas e evolução da arquitetura: [`docs/log-decisoes.md`](docs/log-decisoes.md) e [`docs/02-arquitetura-e-contrato.md`](docs/02-arquitetura-e-contrato.md).
-- A versão inicial em Python permanece congelada no histórico do Git sob a tag `v1.0.0-python`.
 - **Onde encontrar suas demos:**
   - **CS2 / Steam:** `...\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays\` (`.dem` / `.dem.bz2`).
   - **FACEIT / Leetify:** pasta `Downloads` (`.dem.gz` / `.zip` — importe direto sem descompactar).

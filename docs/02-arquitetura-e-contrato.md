@@ -316,50 +316,74 @@ Alternativa moderna em Python puro ao protótipo `web.py` (mantido intacto como 
 
 ---
 
-## v2 (raiz do repositório): App Desktop Nativo Go + Wails + React/TypeScript/Vite (`DEC-030` a `DEC-034`)
+## v2 (raiz do repositório): App Desktop Nativo Go + Wails + React/TypeScript/Vite (`DEC-030` a `DEC-044`)
 A **v2** foi promovida para a raiz do repositório (`DEC-031`), operando de forma 100% nativa e offline-first, sem dependência de Python ou `.cs2_agent/history.db` (`DEC-033`). A versão anterior em Python permanece congelada no histórico do Git sob a tag `v1.0.0-python` (`52e668f`).
 
 ```text
-React/TS/Vite (frontend/)
+React/TS/Vite (frontend/src/)
+├── App.tsx                       ──► Shell/orquestrador (727 linhas)
+├── components/views/             ──► OverviewSection, CombatSection, EconomySection,
+│                                     TrainingSection, MatchesSection, MatchDetailView, shared
+├── components/                   ──► TacticalBoard, TacticsView, MovementHeatmapView,
+│                                     WeaponUsageCard, PositiveSignalsCard, EconomyUtilityCard,
+│                                     HitGroupBodyCard, RoundPhasesCard, RoleProfileCard, Sidebar
+└── lib/bridge.ts + types/coach.ts
         │  Wails v2 bindings (window.go.main.App)
         ▼
-   Go App (app.go / main.go)
-   ├── internal/parser/
-   │   ├── extract.go   ──► Descompactação (.dem, .bz2, .gz, .zip) em dir temporário
-   │   ├── native.go    ──► demoinfocs-golang/v5 (v5.3.0) + net-message handlers de header
-   │   └── demo.go      ──► Inspeção SHA-256 & varredura determinística de pastas
-   └── internal/store/
-       ├── ingest.go    ──► Grava parsed/<sha256>.json + indexação com isolamento em lote
-       └── sqlite.go    ──► SQLite (%APPDATA%\CS2Evolution\history.db: matches + app_settings)
+Go App (app.go / main.go — OnStartup / OnShutdown + resolveDBPath)
+├── internal/parser/
+│   ├── extract.go                ──► Descompactação (.dem, .bz2, .gz, .zip) em dir temporário
+│   ├── demo.go                   ──► Varredura determinística de pastas e formatação auxiliar
+│   └── native.go                 ──► demoinfocs-golang/v5 (v5.3.0): armas, hitgroups, fases e buy_tiers
+└── internal/store/
+    ├── types.go                  ──► DTOs públicos, structs JSON internos e helpers puros
+    ├── db.go                     ──► Pool *sql.DB (getSharedDB/CloseAllDBs), schema, índices e settings
+    ├── overview.go               ──► GetCoachOverview (sem dupla leitura de payload_json)
+    ├── match_detail.go           ──► GetMatchDetail (busca direta por demo_sha256 + focus_steamid)
+    ├── role_profile.go           ──► ComputeRoleAffinity (AWPer/Rifler/Suporte) e vídeos curados
+    ├── weapons_report.go         ──► HitGroup, Flash, Fases, WeaponStats (by_weapon) e BestByMap
+    ├── metrics_signals.go        ──► PositiveSignals, EconomyUtilitySummary e diversificação
+    ├── map_overviews.go          ──► WorldToRadar (1024×1024) + cache por mtime/size
+    ├── ingest.go                 ──► Bundle nativo, JSON em parsed/ e importação em lote
+    └── tactics.go                ──► Playbook offline, seed idempotente, CRUD e board_json
 ```
 
 ### Pipeline do parser nativo (`demoinfocs-golang/v5` `v5.3.0`)
 - **Descompactação automática (`internal/parser/extract.go`):** suporta `.dem`, `.bz2` (`.dem.bz2` da Valve), `.gz` (`.dem.gz` da FACEIT) e `.zip` (com proteção contra *zip-slip* via `filepath.Base`), extraindo para pasta temporária removida via `defer cleanup()`.
-- **Leitura de mapa na `v5` (`internal/parser/native.go`):** como `Parser.ParseHeader()` e `Parser.Header()` foram removidos na `demoinfocs-golang/v5`, o nome do mapa é capturado via `RegisterNetMessageHandler` para `*msg.CDemoFileHeader` e `*msg.CSVCMsg_ServerInfo` (`m.GetMapName()`).
-- **Eventos extraídos (ignorando `IsWarmupPeriod()`):** `RoundFreezetimeEnd` (lado CT/TR, equipamento, gastos, Kit CT), `PlayerHurt` (dano causado/sofrido e `HitGroup`), `Kill` (K/D/A, headshot, aberturas `FK/FD`, utilitárias na morte, zonas e janela de troca de `4s`), `BombPlanted` (`A`/`B`) e `RoundEnd` (placar e vitórias por lado).
-- **Tratamento limpo de falhas e isolamento em lote:** `defer recover()` em `ParseDemoFile` grava o stacktrace (`debug.Stack()`) exclusivamente em `log.Printf` e devolve erro curto sanitizado (`sanitizeParseError`). Em `IngestDemoDirectory`, cada arquivo roda via `safeIngestDemoFile`, isolando falhas em `IngestResult.Error` e `BatchIngestResult.Errors` sem abortar o restante do lote.
+- **Leitura de mapa na `v5` (`internal/parser/native.go`):** o nome do mapa é capturado via `RegisterNetMessageHandler` para `*msg.CDemoFileHeader` e `*msg.CSVCMsg_ServerInfo` (`m.GetMapName()`).
+- **Eventos extraídos (ignorando `IsWarmupPeriod()`):** `RoundFreezetimeEnd` (lado CT/TR, equipamento, `buy_tiers`, gastos, Kit CT, arma primária e spawns), `WeaponFire` (disparos por classe/arma), `PlayerHurt` (dano causado/sofrido, `body_hitgroups` apenas armas de fogo e dano por `buy_tier`), `PlayerFlashed` (`enemies_flashed`/`team_flashed`), `Kill` (K/D/A, `by_weapon`, `flash_assists`, fases `early`/`mid`/`late`, aberturas `FK/FD`, utilitárias na morte, zonas, coordenadas com `steamid64` e janela de troca de `4s`), `BombPlanted` (`A`/`B` + coordenadas) e `RoundEnd` (placar e vitórias por lado e por `buy_tier`).
+- **Tratamento limpo de falhas e isolamento em lote:** `defer recover()` em `ParseDemoFile` grava o stacktrace apenas em `log.Printf` e devolve erro curto sanitizado (`sanitizeParseError`). Em `IngestDemoDirectory`, cada arquivo roda via `safeIngestDemoFile`, isolando falhas sem abortar o restante do lote.
 
-### Armazenamento oficial (`%APPDATA%\CS2Evolution\`)
-Obtido via `os.UserConfigDir()` (`EnsureDataLayout` / `OpenAndInitDB`), criado e migrado automaticamente na inicialização — **sem compatibilidade retroativa com `.cs2_agent/history.db` ou `CS2_AGENT_DB`**:
-- **`parsed/<sha256>.json`:** payload JSON estruturado completo (`schema_version: "2.0.0-native"`) gerado por demo importada.
+### Armazenamento oficial (`%APPDATA%\CS2Evolution\`) e pool SQLite (`DEC-043` / `DEC-044`)
+Obtido via `os.UserConfigDir()` (`EnsureDataLayout` / `resolveDBLayout`), criado e inicializado automaticamente — **sem compatibilidade retroativa com `.cs2_agent/history.db` ou `CS2_AGENT_DB`**:
+- **Pool persistente (`internal/store/db.go`):** `getSharedDB` mantém um `*sql.DB` reutilizável por caminho absoluto (`sync.Mutex`, `SetMaxOpenConns(1)`, `PRAGMA busy_timeout = 5000`, `PRAGMA journal_mode = WAL`), encerrado no `OnShutdown` do Wails via `CloseAllDBs()`. `OpenAndInitDB` permanece disponível para aberturas independentes.
+- **`parsed/<sha256>.json`:** payload JSON estruturado completo (`schema_version: "2.0.0-native"`) por demo. A leitura posicional (`map_overviews.go`) usa `parsedPositionsOnly` (ignora `players`) com cache em memória invalidado por `modTimeNano` e `size`.
 - **`history.db` (SQLite via `modernc.org/sqlite`, puro Go):**
-  - Tabela **`matches`:** índice deduplicado por `UNIQUE(demo_sha256, focus_steamid, ruleset_version)` contendo metadados, placar, rounds, K/D/A, `triggered_rules_json`, `has_auxiliary_signals`, `payload_kind`, `payload_json` e `ingested_at`.
-  - Tabela **`app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`:** persiste preferências locais do app, atualmente `preferred_focus_steamid` e `preferred_player_name` (`GetPreferredPlayer` / `SetPreferredPlayer`).
+  - Tabela **`matches`:** deduplicada por `UNIQUE(demo_sha256, focus_steamid, ruleset_version)` com metadados, placar, rounds, K/D/A, `triggered_rules_json`, `has_auxiliary_signals`, `payload_kind`, `payload_json` e `ingested_at`.
+  - **Índices secundários em `matches` (sem alteração de colunas):**
+    - `idx_matches_player_map ON matches(focus_steamid, map)`
+    - `idx_matches_map_lower ON matches(LOWER(map))`
+  - Tabela **`app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`:** persiste `preferred_focus_steamid`, `preferred_player_name`, `is_igl` (global e por `steamId`) e controle de seed.
+  - Tabela **`tactics`:** playbook offline por mapa/lado/categoria (`Default`, `Spawn`, `Execute`, `Rush`, `Retake`, `Eco/Force`), `is_custom` e `board_json` (keyframes do Quadro Tático 2D).
 
 ### Bindings Wails (`app.go`)
-- **Estado e preferências:** `GetDatabaseStatus`, `SetDatabasePath`, `GetPreferredPlayer`, `SetPreferredPlayer`.
+Todos os métodos de acesso a dados utilizam o helper único `resolveDBPath()`:
+- **Estado e preferências:** `GetDatabaseStatus`, `SetDatabasePath`, `GetPreferredPlayer`, `SetPreferredPlayer`, `GetPlayerRolePrefs`, `SetIsIGL`.
 - **Consultas de análise:** `GetCoachOverview(selectedSteamID, mapName, sideFilter)` e `GetMatchDetail(demoSHA256, focusSteamID, rulesetVersion, sideFilter)`.
-- **Ingestão e arquivos:** `SelectDemoFile` (`*.dem;*.bz2;*.gz;*.zip`), `SelectDemoDirectory`, `ScanDemosInDirectory`, `InspectDemoPath`, `ImportDemoFile`, `ImportDemoDirectory` e `OpenDataDir` (`explorer` no Windows).
+- **Ingestão e arquivos:** `SelectDemoFile` (`*.dem;*.bz2;*.gz;*.zip`), `SelectDemoDirectory`, `ScanDemosInDirectory`, `ImportDemoFile`, `ImportDemoDirectory`, `ClearMatchHistory(keepPreferences)` e `OpenDataDir`.
+- **Táticas e radar real:** `ListTactics`, `SaveTactic`, `DeleteTactic` e `GetMapMovementPoints(mapName, demoSHA256)`.
 - **Links externos:** `OpenExternalURL` (`runtime.BrowserOpenURL`, restrito a `http://` / `https://`).
 
-### Contrato frontend e resiliência (`frontend/src/`)
-- **Tipagem espelhada (`frontend/src/types/coach.ts`):** structs Go espelhados em TypeScript (`CoachOverview`, `CoachMatchDetail`, `HudSummary`, `CombatSummary`, `MapStatRow`, `TrainingVideo`, `IngestResult`, `BatchIngestResult`, `PreferredPlayer`).
-- **Prevenção de `null` e `ErrorBoundary`:** todas as slices retornadas por `GetCoachOverview` e `GetMatchDetail` são inicializadas como `[]T{}` (nunca `nil`/`null` em JSON); o frontend aplica guards (`Array.isArray`, `Number.isFinite`) e envolve a view principal e o detalhe de partida em `ErrorBoundary` com botão **Voltar para Partidas**.
-- **HUD tático e UX de coach:** tema carvão/grafite quente (`#121110`) com acentos pontuais CT (`#5ea8e6`) e TR (`#e5a93c`), filtro de lado **`Geral | CT | TR`**, `ScopeBadge` explícito em **Visão Geral**, **Combate & Mira** e **Economia & Granadas**, situações agrupadas por frequência (com referências brutas `Round X · frame Y` recolhidas em `TechnicalAuditDrawer.rawMoments`), esquema tático SVG (`MapSchematic.tsx`), vídeos curados do YouTube e importação nativa com accordion **Onde encontrar suas demos?**.
+### Contratos principais (Go ↔ TypeScript)
+- **`CoachOverview` (`internal/store/types.go` / `frontend/src/types/coach.ts`):**
+  - Identidade/escopo: `players`, `availableMaps`, `selectedSteamId`, `selectedPlayerLabel`, `selectedMap`, `selectedSide`, `needsPlayerSelection`, `hasMatches`.
+  - Perfil e resumos: `roleProfile` (`AWPer`/`Rifler`/`Suporte`), `isIgl`, `headline`, `hudSummary`, `combatSummary`, `primaryKpis`, `teamContext`.
+  - Combate e sinais: `hitgroupStats` (`5` regiões corporais), `flashSummary` (`flashAssistsPerRound`, `utilLostDeathRate`), `roundPhases` (`early`/`mid`/`late`), **`weaponStats`** (`categories[]` com `weapons[]` para `by_weapon` + `bestByMap[]` no modo *Todos os mapas*), **`positiveSignals`** (`MetricSignal[]` com `sample`, `minSample`, `lowSample`) e **`economyUtility`** (`EconomyUtilitySummary` com `utilLostDeathRate`, `flashAssistsPerRound`, `ctKitRate`, `zeroTeamKitRounds`, `buyTiers[]`).
+  - Planos e evidências: `trainingPlan`, `trainingVideos`, `combatHighlights`, `combatBars`, `economyHighlights`, `economyBars`, `utilityBars`, `matches`, `technicalAudit`.
+- **`CombatMoment`:** inclui `ruleId` e `category` para diversificação round-robin dos padrões recorrentes (`DiversifyCombatMoments`).
+- **`RadarValidationOverlay` (`internal/store/map_overviews.go`):** inclui `mapName`, `demoSha256`, `sourceFile`, `totalFound`, **`legacyDemosWithoutSteamId`**, `points[]` (`u`, `v`, `floor`, `type`, `side`, `steamId`, `label`, `round`), `availableDemos[]` (com **`hasSteamId`**) e `note`.
+- **Prevenção de `null` e resiliência:** todas as slices retornadas pelo backend são inicializadas como `[]T{}` (nunca `nil`/`null` em JSON). O frontend aplica guards (`Array.isArray`, `Number.isFinite`), mantém `ErrorBoundary` na view principal e no detalhe da partida e carrega `fetchDatabaseStatus()` apenas no boot, após importação/limpeza ou retry manual.
 
-### Roadmap aprovado da v2 (`DEC-035` a `DEC-038`)
-Evoluções planejadas para os próximos ciclos (ainda não implementadas no código):
-- **Aba de Táticas / Playbook (`DEC-035`):** nova tabela `tactics` no SQLite (`history.db`) com seed por mapa/lado/categoria (`Default`, `Spawn`, `Execute`, `Rush`, `Retake`, `Eco/Force`) e CRUD completo offline para táticas personalizadas.
-- **Perfil em 2 dimensões (`DEC-036`):** cálculo automático de proximidade entre `AWPer`, `Rifler` e `Suporte` conectado ao **Plano de Treino**, mais flag manual opcional `IGL/Capitão` em `app_settings` (não excludente e não inferida via `.dem`).
-- **Mapa corporal `HitGroup` (`DEC-037`):** extração de `events.PlayerHurt` (`Head`, `Chest`, `Stomach`, `Arms`, `Legs`) filtrada apenas para armas de fogo, exibida em silhueta SVG autoral offline em **Combate & Mira** com filtro `Geral | CT | TR`.
-- **Evolução do motor de análise (`DEC-038`):** métricas reais de impacto de flash (`enemies_flashed`, `team_flashed` + sobras na morte) e segmentação de mortes/duelos por fase do round (`1:55–1:35`, `1:35–0:50`, `0:50–0:00`).
+### Separação de visões 2D
+- **Quadro Tático (`TacticalBoard.tsx`):** sub-aba de **Táticas** dedicada exclusivamente ao planejamento manual offline (tokens `1–5`, utilitárias, *keyframes* em `board_json` e `Play/Pause`).
+- **Pontos de Morte (`MovementHeatmapView.tsx`):** chave interna `"movimentacao"`, dedicada à análise espacial real das demos via `WorldToRadar`, filtro estrito **Só minhas** por `steamId`, clusters com recorte `CT`/`TR` e andares `Lower`/`Upper` no `de_nuke`.

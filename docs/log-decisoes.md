@@ -469,7 +469,7 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
 
 ## DEC-040: Passo 4 — Remoção da aba antiga de Movimentação e Quadro Tático 2D na aba Táticas
 - **Data:** 2026-12-20
-- **Status:** Aprovada / Planejada
+- **Status:** Concluída
 - **Contexto:** A navegação principal ainda expõe uma aba antiga de **Movimentação** com utilidade limitada no momento, enquanto o estudo pré-jogo ganha muito mais clareza com um quadro tático visual integrado diretamente ao playbook offline da aba **Táticas**.
 - **Decisão:**
   1. **Remoção da aba antiga de Movimentação:** retirar a aba da navegação principal para simplificar a experiência e evitar telas redundantes.
@@ -483,3 +483,60 @@ Registro enxuto das principais decisões técnicas e de produto do projeto.
      - suporte a **passos / *keyframes*** persistidos em **JSON dentro do `history.db`** (vinculados à tática no SQLite);
      - **reprodução animada (`Play`)** interpolando os movimentos entre os passos gravados.
 - **Consequências:** Navegação mais enxuta e focada no que entrega valor imediato, mantendo o escopo de rotações/posições documentado para retomada futura e elevando a aba **Táticas** a um quadro tático interativo 100% offline.
+
+---
+
+## DEC-041: Evolução do motor de métricas e `payload_json` sem migração de colunas SQLite
+- **Data:** 2026-12-21
+- **Status:** Concluída
+- **Contexto:** Ampliar o diagnóstico individual (armas, economia, incentivos positivos e diversidade de achados) preservando compatibilidade total com `history.db` e `parsed/<sha256>.json` já existentes.
+- **Decisão:**
+  1. **Novos campos opcionais (`omitempty`) no `payload_json` e nos JSONs de `parsed/` (zero alteração de colunas em `matches`):**
+     - `weapon_stats` com 7 categorias e mapa detalhado `by_weapon` (`CanonicalWeaponName`), alimentando **Armas & Dano** e **Melhor Arma por Mapa** (`BestByMap`, apenas quando o filtro de mapa está em *Todos*).
+     - `buy_tiers` (`eco`, `force`, `full` por lado via `ClassifyBuyTier`) e `trade_summary` (`untraded_deaths`, `deaths`) gravados em `buildNativeBundle`.
+     - `steamid64` opcional em `ParsedPositionEvent` para diferenciar mortes do jogador foco de demos legadas.
+  2. **Sinais positivos e economia/granadas enriquecida (`internal/store/metrics_signals.go`):**
+     - `PositiveSignals` (`MetricSignal`) exige limiares mínimos de amostra (sem elogios falsos), limita a 6 sinais (máximo 2 por categoria) e é exibido em `PositiveSignalsCard.tsx`.
+     - `EconomyUtilitySummary` expõe `utilLostDeathRate`, `flashAssistsPerRound`, `ctKitRate`/`zeroTeamKitRounds` e `buyTiers` (com `lowSample`), exibido em `EconomyUtilityCard.tsx`.
+  3. **Diversidade de padrões negativos:** `DiversifyCombatMoments` e `DiversifyCallouts` aplicam distribuição round-robin por categoria (`ruleId`/`category`) com teto `maxPerCategory` para impedir que um único gatilho (ex.: mortes sem troca) ocupe todos os slots.
+  4. **Plano de Treino:** adicionada a trilha **Plano Geral** (fundamentos de qualquer função) ao lado das trilhas `AWPer`, `Rifler` e `Suporte`.
+- **Consequências:** Maior riqueza analítica com fallback seguro para demos antigas (`HasData: false` / slices não-nulas) e zero migração destrutiva no SQLite.
+
+---
+
+## DEC-042: Separação entre `TacticalBoard.tsx` e `MovementHeatmapView.tsx` (Pontos de Morte)
+- **Data:** 2026-12-21
+- **Status:** Concluída
+- **Contexto:** Misturar overlays de pontos reais de demos dentro do quadro de planejamento tático poluía a interface e gerava acoplamento desnecessário.
+- **Decisão:**
+  1. Manter `TacticalBoard.tsx` exclusivo para planejamento manual offline (tokens `1–5`, utilitárias, *keyframes*, `board_json` e `Play/Pause`).
+  2. Reativar a visão analítica dedicada em `MovementHeatmapView.tsx` (renomeada na UI para **Pontos de Morte**, preservando a chave interna `"movimentacao"`), usando projeção oficial `WorldToRadar` (`1024×1024`) sobre os 5 PNGs em `frontend/public/radars/`.
+  3. Ativar filtro estrito **Só minhas** por padrão quando houver `steamId` nas mortes, exibir contador exato e aviso discreto quando demos legadas sem `steamId` forem excluídas (`LegacyDemosWithoutSteamID`), e mostrar recorte `CT`/`TR` + andar (`Lower`/`Upper` no `de_nuke`) nos clusters.
+- **Consequências:** Fluxos de planejamento tático e análise de quedas reais permanecem desacoplados e mais legíveis.
+
+---
+
+## DEC-043: Onda 1 — Índices SQLite, fim da dupla leitura de `payload_json`, cache de radar e limpeza
+- **Data:** 2026-12-21
+- **Status:** Concluída
+- **Contexto:** Auditoria técnica identificou dupla leitura de `payload_json` em `GetCoachOverview`, varredura em memória em `GetMatchDetail`, ausência de índices secundários em `matches`, re-unmarshal total de `parsed/*.json` em `GetMapMovementPoints` e código morto acumulado.
+- **Decisão:**
+  1. Criar índices secundários sem alterar colunas: `idx_matches_player_map ON matches(focus_steamid, map)` e `idx_matches_map_lower ON matches(LOWER(map))`.
+  2. Substituir `fetchRows(db, "", "")` em `GetCoachOverview` por `fetchPlayerIdentities` (sem ler `payload_json`) e buscar `GetMatchDetail` diretamente por `fetchMatchRow` (`demo_sha256`, `focus_steamid`, `ruleset_version`).
+  3. Em `map_overviews.go`, usar `parsedPositionsOnly` (ignora `players`) com cache em memória invalidado por `modTimeNano`/`size`; ao filtrar 1 `demoSHA256`, projetar apenas a partida alvo.
+  4. Em `app.go`, centralizar `resolveDBPath()`; em `App.tsx`, isolar `fetchDatabaseStatus()` em `useEffect` próprio (`[prefsReady, reloadToken]`).
+  5. Remover código morto confirmado: `primaryWeaponCategory`, `CrosshairTickIcon`, `MapStatRow`/`MapComparisons`/`MapSideBars`/`MapTeamNotes`/`TickExplanation`/`DemoInspection`, `GetMapRadarPoints` e `InspectDemoPath`.
+- **Consequências:** `BenchmarkGetCoachOverview` caiu de **8,26 ms / 1,90 MB / 4.436 allocs** para **6,65 ms / 0,59 MB / 2.887 allocs** (**−68,9% de memória alocada**).
+
+---
+
+## DEC-044: Onda 2 — Pool `*sql.DB` persistente e fatiamento de `sqlite.go` e `App.tsx`
+- **Data:** 2026-12-21
+- **Status:** Concluída
+- **Contexto:** Mesmo após a Onda 1, `OpenAndInitDB` ainda abria, configurava `PRAGMA`s e fechava o SQLite a cada chamada, enquanto `sqlite.go` (`3.203` linhas) e `App.tsx` (`2.113` linhas) concentravam responsabilidades demais.
+- **Decisão:**
+  1. Introduzir pool thread-safe por caminho absoluto em `internal/store/db.go` (`getSharedDB`, `CloseDB`, `CloseAllDBs`), mantendo `OpenAndInitDB` standalone para chamadores que fecham manualmente o handle. Conectar `CloseAllDBs()` ao `OnShutdown` do Wails em `app.go`/`main.go`.
+  2. Fatiar `internal/store/sqlite.go` em 6 módulos coesos (sem alterar símbolos exportados nem contratos JSON): `types.go`, `db.go`, `overview.go`, `match_detail.go`, `role_profile.go` e `weapons_report.go`.
+  3. Fatiar `frontend/src/App.tsx` (`2.113` → `727` linhas) extraindo `frontend/src/components/views/`: `shared.tsx`, `OverviewSection.tsx`, `TrainingSection.tsx`, `CombatSection.tsx`, `EconomySection.tsx`, `MatchesSection.tsx` e `MatchDetailView.tsx`, sem mudar visual nem alterar `TacticalBoard.tsx`, `MovementHeatmapView.tsx` ou `internal/parser/native.go`.
+  4. Registrar `t.Cleanup(CloseAllDBs)` / `b.Cleanup(CloseAllDBs)` **após** `t.TempDir()`/`b.TempDir()` nos testes Go para evitar lock de arquivo no Windows.
+- **Consequências:** `BenchmarkGetCoachOverview` caiu de **6,65 ms / 0,59 MB / 2.887 allocs** para **2,22 ms / 0,58 MB / 2.657 allocs** (**3,7× mais rápido** que a linha de base de `8,26 ms`).
