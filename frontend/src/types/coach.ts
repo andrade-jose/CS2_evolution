@@ -94,6 +94,13 @@ export interface BatchIngestResult {
   errors?: string[];
 }
 
+export interface ClearHistoryResult {
+  deletedMatches: number;
+  deletedJsons: number;
+  keptPreferences: boolean;
+  message: string;
+}
+
 export interface PlayerIdentity {
   steamId: string;
   displayName: string;

@@ -371,6 +371,7 @@ func IngestDemoDirectory(baseDir string, dirPath string) (BatchIngestResult, err
 	batch := BatchIngestResult{
 		Processed: len(entries),
 		Results:   make([]IngestResult, 0, len(entries)),
+		Errors:    []string{},
 	}
 	for _, entry := range entries {
 		res, iErr := safeIngestDemoFile(baseDir, entry.Path)

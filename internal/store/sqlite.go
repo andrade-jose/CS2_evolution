@@ -34,6 +34,14 @@ type DatabaseStatus struct {
 	Error        string `json:"error,omitempty"`
 }
 
+// ClearHistoryResult resume o resultado da limpeza do histórico de partidas.
+type ClearHistoryResult struct {
+	DeletedMatches  int    `json:"deletedMatches"`
+	DeletedJSONs    int    `json:"deletedJsons"`
+	KeptPreferences bool   `json:"keptPreferences"`
+	Message         string `json:"message"`
+}
+
 // PlayerIdentity representa um perfil disponível para o seletor obrigatório "Quem sou eu".
 type PlayerIdentity struct {
 	SteamID      string   `json:"steamId"`
@@ -638,6 +646,74 @@ func readIsIGL(db *sql.DB, steamID string) bool {
 		return strings.EqualFold(strings.TrimSpace(fallback), "true")
 	}
 	return false
+}
+
+// ClearMatchHistory apaga registros de partidas do SQLite e arquivos JSON em parsed/.
+// Quando keepPreferences é true, preserva intactos tactics e app_settings.
+func ClearMatchHistory(dbPath string, keepPreferences bool) (ClearHistoryResult, error) {
+	db, dataDir, _, err := OpenAndInitDB(dbPath)
+	if err != nil {
+		return ClearHistoryResult{}, err
+	}
+	defer db.Close()
+
+	dbInitMu.Lock()
+	defer dbInitMu.Unlock()
+
+	tx, err := db.Begin()
+	if err != nil {
+		return ClearHistoryResult{}, fmt.Errorf("erro ao iniciar limpeza do histórico: %w", err)
+	}
+	res, err := tx.Exec("DELETE FROM matches")
+	if err != nil {
+		_ = tx.Rollback()
+		return ClearHistoryResult{}, fmt.Errorf("erro ao limpar partidas do SQLite: %w", err)
+	}
+	deletedMatches, _ := res.RowsAffected()
+
+	if !keepPreferences {
+		if _, err := tx.Exec("DELETE FROM app_settings WHERE key != ?", settingTacticsSeeded); err != nil {
+			_ = tx.Rollback()
+			return ClearHistoryResult{}, fmt.Errorf("erro ao limpar preferências do jogador: %w", err)
+		}
+		if _, err := tx.Exec("DELETE FROM tactics WHERE is_custom = 1"); err != nil {
+			_ = tx.Rollback()
+			return ClearHistoryResult{}, fmt.Errorf("erro ao limpar táticas customizadas: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return ClearHistoryResult{}, fmt.Errorf("erro ao confirmar limpeza do histórico: %w", err)
+	}
+
+	deletedJSONs := 0
+	parsedDir := filepath.Join(dataDir, ParsedFolderName)
+	entries, err := os.ReadDir(parsedDir)
+	if err != nil && !os.IsNotExist(err) {
+		return ClearHistoryResult{}, fmt.Errorf("erro ao ler pasta parsed/: %w", err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
+			continue
+		}
+		if rmErr := os.Remove(filepath.Join(parsedDir, entry.Name())); rmErr != nil && !os.IsNotExist(rmErr) {
+			return ClearHistoryResult{}, fmt.Errorf("erro ao remover JSON '%s': %w", entry.Name(), rmErr)
+		}
+		deletedJSONs++
+	}
+
+	msg := fmt.Sprintf("Histórico limpo: %d registro(s) de partida e %d JSON(s) removidos.", deletedMatches, deletedJSONs)
+	if keepPreferences {
+		msg += " Táticas e preferências preservadas."
+	} else {
+		msg += " Preferências e táticas personalizadas também foram removidas."
+	}
+	return ClearHistoryResult{
+		DeletedMatches:  int(deletedMatches),
+		DeletedJSONs:    deletedJSONs,
+		KeptPreferences: keepPreferences,
+		Message:         msg,
+	}, nil
 }
 
 // GetPreferredPlayer lê o jogador preferido persistido na tabela app_settings.

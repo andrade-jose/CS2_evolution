@@ -3,6 +3,8 @@
 import {store} from '../models';
 import {parser} from '../models';
 
+export function ClearMatchHistory(arg1:boolean):Promise<store.ClearHistoryResult>;
+
 export function DeleteTactic(arg1:number):Promise<void>;
 
 export function GetCoachOverview(arg1:string,arg2:string,arg3:string):Promise<store.CoachOverview>;

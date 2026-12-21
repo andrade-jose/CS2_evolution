@@ -117,6 +117,24 @@ export namespace store {
 		    return a;
 		}
 	}
+	export class ClearHistoryResult {
+	    deletedMatches: number;
+	    deletedJsons: number;
+	    keptPreferences: boolean;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ClearHistoryResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.deletedMatches = source["deletedMatches"];
+	        this.deletedJsons = source["deletedJsons"];
+	        this.keptPreferences = source["keptPreferences"];
+	        this.message = source["message"];
+	    }
+	}
 	export class CoachBarItem {
 	    label: string;
 	    ratio: number;

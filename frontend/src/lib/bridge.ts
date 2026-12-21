@@ -1,5 +1,6 @@
 import type {
   BatchIngestResult,
+  ClearHistoryResult,
   CoachMatchDetail,
   CoachOverview,
   DatabaseStatus,
@@ -43,6 +44,7 @@ interface WailsAppBindings {
   InspectDemoPath: (path: string) => Promise<DemoInspection>;
   ImportDemoFile: (path: string) => Promise<IngestResult>;
   ImportDemoDirectory: (dirPath: string) => Promise<BatchIngestResult>;
+  ClearMatchHistory: (keepPreferences: boolean) => Promise<ClearHistoryResult>;
   SelectDemoFile: () => Promise<string>;
   SelectDemoDirectory: () => Promise<string>;
   ScanDemosInDirectory: (dirPath: string) => Promise<DemoFileEntry[]>;
@@ -214,6 +216,16 @@ export async function importDemoDirectory(dirPath: string): Promise<BatchIngestR
     throw new Error("Importação de pasta disponível apenas dentro do app desktop (Wails).");
   }
   return app.ImportDemoDirectory(dirPath);
+}
+
+export async function clearMatchHistory(
+  keepPreferences = true
+): Promise<ClearHistoryResult> {
+  const app = getWailsApp();
+  if (!app?.ClearMatchHistory) {
+    throw new Error("Limpeza de histórico disponível apenas dentro do app desktop (Wails).");
+  }
+  return app.ClearMatchHistory(keepPreferences);
 }
 
 export async function getPreferredPlayer(): Promise<PreferredPlayer> {

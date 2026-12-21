@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -115,6 +116,15 @@ func (a *App) ImportDemoFile(path string) (store.IngestResult, error) {
 // ImportDemoDirectory importa todos os arquivos .dem/.bz2/.gz/.zip encontrados em uma pasta local.
 func (a *App) ImportDemoDirectory(dirPath string) (store.BatchIngestResult, error) {
 	return store.IngestDemoDirectory(a.dataDir, dirPath)
+}
+
+// ClearMatchHistory remove partidas do SQLite e JSONs em parsed/, preservando táticas e preferências quando keepPreferences=true.
+func (a *App) ClearMatchHistory(keepPreferences bool) (store.ClearHistoryResult, error) {
+	targetDB := strings.TrimSpace(a.dbPath)
+	if targetDB == "" && strings.TrimSpace(a.dataDir) != "" {
+		targetDB = filepath.Join(strings.TrimSpace(a.dataDir), store.DBFileName)
+	}
+	return store.ClearMatchHistory(targetDB, keepPreferences)
 }
 
 // SelectDemoFile abre o diálogo nativo do sistema para escolher uma demo (.dem, .bz2, .gz, .zip).

@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Swords,
   Target,
+  Trash2,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import {
   TrStarIcon,
 } from "./components/TacticalIcons";
 import {
+  clearMatchHistory,
   fetchCoachOverview,
   fetchDatabaseStatus,
   fetchMatchDetail,
@@ -56,6 +58,7 @@ import {
   setPreferredPlayer,
 } from "./lib/bridge";
 import type {
+  BatchIngestResult,
   CoachMatchDetail,
   CoachOverview,
   CoachSectionKey,
@@ -257,6 +260,9 @@ export default function App() {
   } | null>(null);
   const [scannedDir, setScannedDir] = useState("");
   const [scannedDemos, setScannedDemos] = useState<DemoFileEntry[]>([]);
+  const [batchSummary, setBatchSummary] = useState<BatchIngestResult | null>(null);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
 
   // Comparação lado a lado entre múltiplas partidas
   const [compareKeys, setCompareKeys] = useState<string[]>([]);
@@ -447,18 +453,14 @@ export default function App() {
     }
   }
 
-  async function handleImportFolder() {
+  async function runImportDirectory(dir: string) {
     setDemoBusy(true);
     setImportNotice(null);
-    setImportProgress("Selecionando pasta com demos…");
+    setBatchSummary(null);
+    setConfirmClearHistory(false);
+    setImportProgress("Buscando e importando demos (.dem, .bz2, .gz, .zip)…");
     try {
-      const dir = await selectDemoDirectory();
-      if (!dir) {
-        setImportProgress(null);
-        return;
-      }
       setScannedDir(dir);
-      setImportProgress("Buscando e importando demos (.dem, .bz2, .gz, .zip)…");
       const found = await scanDemosInDirectory(dir);
       setScannedDemos(found);
       if (found.length === 0) {
@@ -469,13 +471,10 @@ export default function App() {
         return;
       }
       const batch = await importDemoDirectory(dir);
-      let summary = `${batch.imported} importada(s), ${batch.skipped} duplicada(s), ${batch.failed} com erro (de ${batch.processed}).`;
-      if (batch.errors && batch.errors.length > 0) {
-        summary += ` Primeiro erro: ${batch.errors[0]}`;
-      }
+      setBatchSummary(batch);
       setImportNotice({
         tone: batch.failed > 0 ? "attention" : "ok",
-        text: summary,
+        text: `Lote finalizado: ${batch.imported} importada(s), ${batch.skipped} duplicada(s)/ignorada(s), ${batch.failed} falha(s) de ${batch.processed}.`,
       });
       setReloadToken((n) => n + 1);
     } catch (err) {
@@ -483,6 +482,50 @@ export default function App() {
     } finally {
       setImportProgress(null);
       setDemoBusy(false);
+    }
+  }
+
+  async function handleImportFolder() {
+    setDemoBusy(true);
+    setImportNotice(null);
+    setImportProgress("Selecionando pasta com demos…");
+    try {
+      const dir = await selectDemoDirectory();
+      if (!dir) {
+        setImportProgress(null);
+        setDemoBusy(false);
+        return;
+      }
+      await runImportDirectory(dir);
+    } catch (err) {
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
+      setImportProgress(null);
+      setDemoBusy(false);
+    }
+  }
+
+  async function handleConfirmClearHistory() {
+    setClearingHistory(true);
+    setImportNotice(null);
+    try {
+      const res = await clearMatchHistory(true);
+      setConfirmClearHistory(false);
+      setDetail(null);
+      setDetailRef(null);
+      setCompareKeys([]);
+      setSelectedMap("");
+      setScannedDemos([]);
+      setScannedDir("");
+      setBatchSummary(null);
+      setImportNotice({
+        tone: "ok",
+        text: res.message,
+      });
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setImportNotice({ tone: "error", text: formatBridgeError(err) });
+    } finally {
+      setClearingHistory(false);
     }
   }
 
@@ -711,7 +754,7 @@ export default function App() {
                   className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-[#c8a97e] disabled:opacity-60"
                 >
                   <FolderPlus className="h-4 w-4" />
-                  Importar pasta
+                  Importar pasta inteira
                 </button>
                 <button
                   type="button"
@@ -733,6 +776,47 @@ export default function App() {
               {importNotice && (
                 <div className={`mx-auto max-w-xl rounded-md border px-3 py-2 text-xs ${noticeClass}`}>
                   {importNotice.text}
+                </div>
+              )}
+
+              {batchSummary && (
+                <div className="mx-auto max-w-2xl rounded-md border border-stone-800 bg-[#121110]/90 p-3 text-left text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="tabular-nums flex flex-wrap items-center gap-3">
+                      <span className="font-semibold text-emerald-400">
+                        {batchSummary.imported} importado(s)
+                      </span>
+                      <span className="font-semibold text-[#f2c46d]">
+                        {batchSummary.skipped} ignorado(s)/duplicado(s)
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          batchSummary.failed > 0 ? "text-red-400" : "text-stone-400"
+                        }`}
+                      >
+                        {batchSummary.failed} falha(s)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBatchSummary(null)}
+                      className="text-[11px] font-semibold text-stone-400 hover:text-stone-200"
+                    >
+                      Fechar
+                    </button>
+                  </div>
+                  {Array.isArray(batchSummary.results) &&
+                    batchSummary.results.some((r) => Boolean(r.error)) && (
+                      <ul className="mt-2 space-y-1 border-t border-stone-800 pt-2 text-[11px] text-red-300">
+                        {batchSummary.results
+                          .filter((r) => Boolean(r.error))
+                          .map((r, idx) => (
+                            <li key={`${r.fileName}-${idx}`}>
+                              <strong className="text-red-200">{r.fileName}:</strong> {r.error}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
                 </div>
               )}
 
@@ -1757,7 +1841,7 @@ export default function App() {
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={demoBusy}
+                          disabled={demoBusy || clearingHistory}
                           onClick={() => void handleImportSingleFile()}
                           className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3 py-1.5 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97] disabled:opacity-60"
                         >
@@ -1770,12 +1854,12 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          disabled={demoBusy}
+                          disabled={demoBusy || clearingHistory}
                           onClick={() => void handleImportFolder()}
                           className="inline-flex items-center gap-1.5 rounded-md border border-stone-700 bg-[#121110] px-3 py-1.5 text-xs font-semibold text-stone-200 transition-colors hover:border-[#c8a97e] disabled:opacity-60"
                         >
                           <FolderPlus className="h-3.5 w-3.5" />
-                          Importar pasta
+                          Importar pasta inteira
                         </button>
                         <button
                           type="button"
@@ -1785,8 +1869,46 @@ export default function App() {
                           <FolderOpen className="h-3.5 w-3.5" />
                           Abrir pasta de dados
                         </button>
+                        {!confirmClearHistory ? (
+                          <button
+                            type="button"
+                            disabled={demoBusy || clearingHistory}
+                            onClick={() => setConfirmClearHistory(true)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-red-500/35 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Limpar histórico
+                          </button>
+                        ) : (
+                          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-red-500/45 bg-red-500/12 px-2.5 py-1 text-[11px]">
+                            <span className="font-semibold text-red-200">
+                              Apagar partidas e JSONs?
+                            </span>
+                            <button
+                              type="button"
+                              disabled={clearingHistory}
+                              onClick={() => void handleConfirmClearHistory()}
+                              className="rounded bg-red-500 px-2 py-0.5 font-semibold text-white hover:bg-red-400 disabled:opacity-60"
+                            >
+                              {clearingHistory ? "Limpando…" : "Confirmar limpeza"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={clearingHistory}
+                              onClick={() => setConfirmClearHistory(false)}
+                              className="rounded border border-stone-700 bg-[#121110] px-2 py-0.5 font-semibold text-stone-300 hover:text-stone-100"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
+                    {confirmClearHistory && (
+                      <p className="text-[11px] text-stone-400">
+                        Suas táticas do playbook (incluindo personalizadas) e preferências (<code className="font-mono text-stone-300">focus_steamid</code>, <code className="font-mono text-stone-300">IGL</code>) serão mantidas.
+                      </p>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-2 border-t border-stone-800/80 pt-2.5 text-[11px]">
                       <span className="text-stone-500">Baixar demo (externo):</span>
@@ -1816,13 +1938,65 @@ export default function App() {
                       </div>
                     )}
 
+                    {batchSummary && (
+                      <div className="rounded-md border border-stone-800 bg-[#121110]/90 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="tabular-nums flex flex-wrap items-center gap-3">
+                            <span className="font-semibold text-emerald-400">
+                              {batchSummary.imported} importado(s)
+                            </span>
+                            <span className="font-semibold text-[#f2c46d]">
+                              {batchSummary.skipped} ignorado(s)/duplicado(s)
+                            </span>
+                            <span
+                              className={`font-semibold ${
+                                batchSummary.failed > 0 ? "text-red-400" : "text-stone-400"
+                              }`}
+                            >
+                              {batchSummary.failed} falha(s)
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setBatchSummary(null)}
+                            className="text-[11px] font-semibold text-stone-400 hover:text-stone-200"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                        {Array.isArray(batchSummary.results) &&
+                          batchSummary.results.some((r) => Boolean(r.error)) && (
+                            <ul className="mt-2 space-y-1 border-t border-stone-800 pt-2 text-[11px] text-red-300">
+                              {batchSummary.results
+                                .filter((r) => Boolean(r.error))
+                                .map((r, idx) => (
+                                  <li key={`${r.fileName}-${idx}`}>
+                                    <strong className="text-red-200">{r.fileName}:</strong> {r.error}
+                                  </li>
+                                ))}
+                            </ul>
+                          )}
+                      </div>
+                    )}
+
                     <WhereToFindDemos />
 
                     {scannedDemos.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="text-[11px] text-stone-400">
-                          {scannedDemos.length} arquivo(s) encontrados em{" "}
-                          <span className="font-mono text-stone-300">{scannedDir}</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-400">
+                          <span>
+                            {scannedDemos.length} arquivo(s) encontrados em{" "}
+                            <span className="font-mono text-stone-300">{scannedDir}</span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={demoBusy || clearingHistory || !scannedDir}
+                            onClick={() => void runImportDirectory(scannedDir)}
+                            className="inline-flex items-center gap-1 rounded border border-[#c8a97e]/50 bg-[#c8a97e]/12 px-2.5 py-1 text-[11px] font-semibold text-[#e6cfab] transition-colors hover:bg-[#c8a97e]/20 disabled:opacity-60"
+                          >
+                            <FolderPlus className="h-3 w-3" />
+                            Importar todos da pasta
+                          </button>
                         </div>
                         <div className="max-h-44 divide-y divide-stone-800/80 overflow-y-auto rounded-md border border-stone-800 bg-[#121110]/85">
                           {scannedDemos.map((entry) => (
