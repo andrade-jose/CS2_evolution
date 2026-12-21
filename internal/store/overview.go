@@ -128,7 +128,10 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	mapStats := map[string]*mapAcc{}
 
 	for _, r := range rows {
-		diag, bundle := decodePayload(r)
+		diag, bundle, err := decodePayload(r)
+		if err != nil {
+			return CoachOverview{}, err
+		}
 		ct, hasCT := diag.Aggregations.BySide["CT"]
 		if hasCT {
 			ctPlayed += ct.RoundsPlayed

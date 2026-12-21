@@ -271,7 +271,9 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 	return string(b), triggered, nil
 }
 
-// SaveAndIndexParsedDemo grava parsed/<sha256>.json e indexa a partida no SQLite evitando duplicidade por SHA-256.
+// SaveAndIndexParsedDemo grava parsed/<sha256>.json atomicamente e indexa a partida no SQLite
+// em transação única, verificando (demo_sha256, ruleset_version) e contagem de jogadores para
+// evitar que uma ingestão parcial ou de versão anterior seja mascarada como duplicada.
 func SaveAndIndexParsedDemo(baseDir string, parsed *parser.ParsedDemo) (IngestResult, error) {
 	if parsed == nil || parsed.DemoSHA256 == "" {
 		return IngestResult{}, fmt.Errorf("dados de demo inválidos para indexação")
@@ -287,55 +289,125 @@ func SaveAndIndexParsedDemo(baseDir string, parsed *parser.ParsedDemo) (IngestRe
 
 	jsonPath := filepath.Join(parsedDir, parsed.DemoSHA256+".json")
 	var existing int
-	_ = db.QueryRow("SELECT COUNT(*) FROM matches WHERE demo_sha256 = ?", parsed.DemoSHA256).Scan(&existing)
-	if existing > 0 {
-		if _, statErr := os.Stat(jsonPath); statErr == nil {
-			return IngestResult{
-				DemoSHA256:     parsed.DemoSHA256,
-				FileName:       parsed.SourceFile,
-				MapName:        parsed.Map,
-				PlayersIndexed: existing,
-				Skipped:        true,
-				JSONPath:       jsonPath,
-				Note:           "Partida já importada anteriormente (SHA-256 duplicado).",
-			}, nil
+	if qErr := db.QueryRow(
+		"SELECT COUNT(*) FROM matches WHERE demo_sha256 = ? AND ruleset_version = ?",
+		parsed.DemoSHA256, nativeRulesetVersion,
+	).Scan(&existing); qErr != nil {
+		return IngestResult{}, fmt.Errorf("erro ao verificar duplicidade da demo: %w", qErr)
+	}
+	_, jsonStatErr := os.Stat(jsonPath)
+	jsonExisted := jsonStatErr == nil
+	if len(parsed.Players) > 0 && existing >= len(parsed.Players) && jsonExisted {
+		return IngestResult{
+			DemoSHA256:     parsed.DemoSHA256,
+			FileName:       parsed.SourceFile,
+			MapName:        parsed.Map,
+			PlayersIndexed: existing,
+			Skipped:        true,
+			JSONPath:       jsonPath,
+			Note:           fmt.Sprintf("Partida já importada anteriormente (%s, SHA-256 duplicado).", nativeRulesetVersion),
+		}, nil
+	}
+
+	type preparedPlayerRow struct {
+		steamID    string
+		name       string
+		rounds     int
+		won        int
+		lost       int
+		kills      int
+		deaths     int
+		assists    int
+		trigJSON   string
+		bundleJSON string
+	}
+	prepared := make([]preparedPlayerRow, 0, len(parsed.Players))
+	for _, pl := range parsed.Players {
+		bundleJSON, triggered, bErr := buildNativeBundle(parsed, pl)
+		if bErr != nil {
+			return IngestResult{}, bErr
 		}
+		trigBytes, tErr := json.Marshal(triggered)
+		if tErr != nil {
+			return IngestResult{}, fmt.Errorf("erro ao serializar regras do jogador %s: %w", pl.SteamID64, tErr)
+		}
+		prepared = append(prepared, preparedPlayerRow{
+			steamID:    pl.SteamID64,
+			name:       pl.Name,
+			rounds:     pl.RoundsPlayed,
+			won:        pl.RoundsWon,
+			lost:       pl.RoundsLost,
+			kills:      pl.Kills,
+			deaths:     pl.Deaths,
+			assists:    pl.Assists,
+			trigJSON:   string(trigBytes),
+			bundleJSON: bundleJSON,
+		})
 	}
 
 	rawJSON, err := json.MarshalIndent(parsed, "", "  ")
 	if err != nil {
 		return IngestResult{}, fmt.Errorf("erro ao serializar JSON da demo: %w", err)
 	}
-	if err := os.WriteFile(jsonPath, rawJSON, 0o600); err != nil {
-		return IngestResult{}, fmt.Errorf("erro ao salvar '%s': %w", jsonPath, err)
+	tmpJSONPath := jsonPath + ".tmp"
+	if err := os.WriteFile(tmpJSONPath, rawJSON, 0o600); err != nil {
+		return IngestResult{}, fmt.Errorf("erro ao gravar JSON temporário '%s': %w", tmpJSONPath, err)
 	}
+	if err := os.Rename(tmpJSONPath, jsonPath); err != nil {
+		_ = os.Remove(tmpJSONPath)
+		return IngestResult{}, fmt.Errorf("erro ao mover JSON para '%s': %w", jsonPath, err)
+	}
+	cleanupCreatedJSON := func() {
+		if !jsonExisted {
+			_ = os.Remove(jsonPath)
+		}
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		cleanupCreatedJSON()
+		return IngestResult{}, fmt.Errorf("erro ao iniciar transação de indexação: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.Prepare(`
+		INSERT OR IGNORE INTO matches (
+			demo_sha256, focus_steamid, ruleset_version, player_name, map, source,
+			rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists,
+			triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json, ingested_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		cleanupCreatedJSON()
+		return IngestResult{}, fmt.Errorf("erro ao preparar inserção no SQLite: %w", err)
+	}
+	defer stmt.Close()
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	indexed := 0
-	for _, pl := range parsed.Players {
-		bundleJSON, triggered, bErr := buildNativeBundle(parsed, pl)
-		if bErr != nil {
-			return IngestResult{}, bErr
-		}
-		trigBytes, _ := json.Marshal(triggered)
-		res, execErr := db.Exec(`
-			INSERT OR IGNORE INTO matches (
-				demo_sha256, focus_steamid, ruleset_version, player_name, map, source,
-				rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists,
-				triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json, ingested_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			parsed.DemoSHA256, pl.SteamID64, nativeRulesetVersion, pl.Name, parsed.Map, "native_go",
-			parsed.RoundsTotal, pl.RoundsPlayed, pl.RoundsWon, pl.RoundsLost, pl.Kills, pl.Deaths, pl.Assists,
-			string(trigBytes), 1, "diagnose_bundle", bundleJSON, now,
+	for _, row := range prepared {
+		res, execErr := stmt.Exec(
+			parsed.DemoSHA256, row.steamID, nativeRulesetVersion, row.name, parsed.Map, "native_go",
+			parsed.RoundsTotal, row.rounds, row.won, row.lost, row.kills, row.deaths, row.assists,
+			row.trigJSON, 1, "diagnose_bundle", row.bundleJSON, now,
 		)
 		if execErr != nil {
-			return IngestResult{}, fmt.Errorf("erro ao indexar jogador %s: %w", pl.SteamID64, execErr)
+			cleanupCreatedJSON()
+			return IngestResult{}, fmt.Errorf("erro ao indexar jogador %s: %w", row.steamID, execErr)
 		}
 		if affected, _ := res.RowsAffected(); affected > 0 {
 			indexed++
 		}
 	}
 
+	if err := tx.Commit(); err != nil {
+		cleanupCreatedJSON()
+		return IngestResult{}, fmt.Errorf("erro ao confirmar transação de indexação: %w", err)
+	}
+
+	note := fmt.Sprintf("Importada com sucesso: %s (%d jogador(es)).", parsed.Map, indexed)
+	if parsed.IsTruncated {
+		note += " (demo parcial/truncada)"
+	}
 	return IngestResult{
 		DemoSHA256:     parsed.DemoSHA256,
 		FileName:       parsed.SourceFile,
@@ -343,7 +415,7 @@ func SaveAndIndexParsedDemo(baseDir string, parsed *parser.ParsedDemo) (IngestRe
 		PlayersIndexed: indexed,
 		Skipped:        false,
 		JSONPath:       jsonPath,
-		Note:           fmt.Sprintf("Importada com sucesso: %s (%d jogador(es)).", parsed.Map, indexed),
+		Note:           note,
 	}, nil
 }
 

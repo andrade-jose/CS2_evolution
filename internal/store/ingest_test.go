@@ -231,3 +231,72 @@ func TestClearMatchHistoryPreservesPreferencesAndTactics(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveAndIndexParsedDemoHandlesPartialAndRulesetUpgrade(t *testing.T) {
+	baseDir := t.TempDir()
+	t.Cleanup(CloseAllDBs)
+	sha := "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+
+	_, parsedDir, dbPath, err := EnsureDataLayout(baseDir)
+	if err != nil {
+		t.Fatalf("erro layout: %v", err)
+	}
+	db, _, _, err := getSharedDB(dbPath)
+	if err != nil {
+		t.Fatalf("erro abrindo db: %v", err)
+	}
+
+	// Simula 1 registro antigo de ruleset anterior (0.1.0) e JSON existente.
+	if err := os.WriteFile(filepath.Join(parsedDir, sha+".json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("erro criando json: %v", err)
+	}
+	_, err = db.Exec(
+		`INSERT INTO matches (demo_sha256, focus_steamid, ruleset_version, player_name, map, source, rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists, triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json, ingested_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		sha, "76561198000000010", "0.1.0", "LegacyP", "de_mirage", "valve", 24, 24, 12, 12, 15, 15, 4, `[]`, 0, "diagnostic_report", `{"meta":{"demo_sha256":"`+sha+`"}}`, "2026-12-01T00:00:00Z",
+	)
+	if err != nil {
+		t.Fatalf("erro inserindo registro ruleset antigo: %v", err)
+	}
+
+	parsed := &parser.ParsedDemo{
+		SchemaVersion: parser.NativeSchemaVersion,
+		DemoSHA256:    sha,
+		SourceFile:    "upgrade.dem",
+		Map:           "de_mirage",
+		Tickrate:      64,
+		RoundsTotal:   12,
+		IsTruncated:   true,
+		Players: []parser.ParsedPlayer{
+			{SteamID64: "76561198000000010", Name: "P1", RoundsPlayed: 12, Kills: 8, Deaths: 6},
+			{SteamID64: "76561198000000020", Name: "P2", RoundsPlayed: 12, Kills: 7, Deaths: 7},
+		},
+	}
+
+	// Não pode pular como duplicata só porque existe 0.1.0.
+	res, err := SaveAndIndexParsedDemo(baseDir, parsed)
+	if err != nil {
+		t.Fatalf("erro indexando demo upgrade: %v", err)
+	}
+	if res.Skipped || res.PlayersIndexed != 2 || !strings.Contains(res.Note, "parcial/truncada") {
+		t.Fatalf("resultado inesperado no upgrade: %+v", res)
+	}
+
+	// Simula ingestão parcial (remove 1 dos 2 jogadores do ruleset atual).
+	if _, err := db.Exec("DELETE FROM matches WHERE demo_sha256 = ? AND ruleset_version = ? AND focus_steamid = ?", sha, nativeRulesetVersion, "76561198000000020"); err != nil {
+		t.Fatalf("erro removendo jogador: %v", err)
+	}
+	resRepair, err := SaveAndIndexParsedDemo(baseDir, parsed)
+	if err != nil {
+		t.Fatalf("erro reparando ingestão parcial: %v", err)
+	}
+	if resRepair.Skipped || resRepair.PlayersIndexed != 1 {
+		t.Fatalf("ingestão parcial não deveria ser pulada como duplicata: %+v", resRepair)
+	}
+
+	// Agora completa -> deve pular como duplicata.
+	resDup, err := SaveAndIndexParsedDemo(baseDir, parsed)
+	if err != nil || !resDup.Skipped {
+		t.Fatalf("esperava Skipped=true após indexação completa: %+v (err=%v)", resDup, err)
+	}
+}

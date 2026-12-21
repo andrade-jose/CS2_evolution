@@ -4,6 +4,7 @@ import type { PlayerRole, RoleAffinity, SideFilter } from "../types/coach";
 interface RoleProfileCardProps {
   profile: RoleAffinity;
   side: SideFilter;
+  matchesCount?: number;
   isIgl: boolean;
   onToggleIgl: (next: boolean) => void;
   onOpenTraining: () => void;
@@ -34,6 +35,7 @@ function clampPct(value: number): number {
 export function RoleProfileCard({
   profile,
   side,
+  matchesCount = 0,
   isIgl,
   onToggleIgl,
   onOpenTraining,
@@ -53,7 +55,7 @@ export function RoleProfileCard({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
-              Perfil mais próximo
+              Estimativa heurística de estilo
             </span>
             <span className="rounded border border-stone-700/80 bg-[#121110] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-stone-300">
               {sideLabel(side)}
@@ -65,16 +67,20 @@ export function RoleProfileCard({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ClosestIcon className="h-4 w-4 text-[#e5a93c]" />
             <h2 className="text-lg font-bold tracking-tight text-stone-100">
               {closest}
             </h2>
-            {!profile.hasData && (
+            {!profile.hasData ? (
               <span className="rounded border border-stone-700 bg-[#121110] px-2 py-0.5 text-[10px] font-medium text-stone-400">
                 Base inicial
               </span>
-            )}
+            ) : matchesCount > 0 && matchesCount < 3 ? (
+              <span className="rounded border border-[#e5a93c]/40 bg-[#e5a93c]/12 px-2 py-0.5 text-[10px] font-medium text-[#f2c46d]">
+                Amostra curta ({matchesCount} jogo{matchesCount === 1 ? "" : "s"}) — estimativa preliminar
+              </span>
+            ) : null}
           </div>
         </div>
 

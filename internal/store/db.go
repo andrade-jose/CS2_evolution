@@ -601,16 +601,19 @@ func fetchPlayerIdentities(db *sql.DB) ([]PlayerIdentity, error) {
 	return players, nil
 }
 
-func decodePayload(r rawRow) (rawDiagnostic, *rawBundle) {
+func decodePayload(r rawRow) (rawDiagnostic, *rawBundle, error) {
 	if r.PayloadKind == "diagnose_bundle" {
 		var b rawBundle
-		if err := json.Unmarshal([]byte(r.PayloadJSON), &b); err == nil {
-			return b.Diagnostic, &b
+		if err := json.Unmarshal([]byte(r.PayloadJSON), &b); err != nil {
+			return rawDiagnostic{}, nil, fmt.Errorf("payload_json corrompido (demo %s, jogador %s): %w", r.DemoSHA256, r.FocusSteamID, err)
 		}
+		return b.Diagnostic, &b, nil
 	}
 	var d rawDiagnostic
-	_ = json.Unmarshal([]byte(r.PayloadJSON), &d)
-	return d, nil
+	if err := json.Unmarshal([]byte(r.PayloadJSON), &d); err != nil {
+		return rawDiagnostic{}, nil, fmt.Errorf("payload_json corrompido (demo %s, jogador %s): %w", r.DemoSHA256, r.FocusSteamID, err)
+	}
+	return d, nil, nil
 }
 
 func parseRules(raw string) []string {

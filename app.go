@@ -28,7 +28,7 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	// Inicializa automaticamente %APPDATA%\CS2Evolution\parsed\ e history.db.
-	_, _, _, _ = store.EnsureDataLayout(a.dataDir)
+	_, _, _, _ = store.EnsureDataLayout(a.resolveDataDir())
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -41,6 +41,13 @@ func (a *App) resolveDBPath() string {
 		targetDB = filepath.Join(strings.TrimSpace(a.dataDir), store.DBFileName)
 	}
 	return targetDB
+}
+
+func (a *App) resolveDataDir() string {
+	if targetDB := strings.TrimSpace(a.dbPath); targetDB != "" {
+		return filepath.Dir(targetDB)
+	}
+	return strings.TrimSpace(a.dataDir)
 }
 
 // GetDatabaseStatus inicializa (se necessário) e retorna o status do SQLite oficial.
@@ -99,7 +106,7 @@ func (a *App) OpenExternalURL(rawURL string) error {
 
 // OpenDataDir abre a pasta oficial de dados (%APPDATA%\CS2Evolution\) no explorador do sistema.
 func (a *App) OpenDataDir() error {
-	dataDir, _, _, err := store.EnsureDataLayout(a.dataDir)
+	dataDir, _, _, err := store.EnsureDataLayout(a.resolveDataDir())
 	if err != nil {
 		return err
 	}
@@ -117,12 +124,12 @@ func (a *App) OpenDataDir() error {
 
 // ImportDemoFile descompacta (se necessário), faz o parse nativo em Go e indexa no histórico oficial.
 func (a *App) ImportDemoFile(path string) (store.IngestResult, error) {
-	return store.IngestDemoFile(a.dataDir, path)
+	return store.IngestDemoFile(a.resolveDataDir(), path)
 }
 
 // ImportDemoDirectory importa todos os arquivos .dem/.bz2/.gz/.zip encontrados em uma pasta local.
 func (a *App) ImportDemoDirectory(dirPath string) (store.BatchIngestResult, error) {
-	return store.IngestDemoDirectory(a.dataDir, dirPath)
+	return store.IngestDemoDirectory(a.resolveDataDir(), dirPath)
 }
 
 // ClearMatchHistory remove partidas do SQLite e JSONs em parsed/, preservando táticas e preferências quando keepPreferences=true.

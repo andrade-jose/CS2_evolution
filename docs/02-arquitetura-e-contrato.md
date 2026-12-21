@@ -1,6 +1,10 @@
-# Arquitetura e Contrato de Dados — Sprints 1 a 5 (Camadas L0–L6, Sinais Diretos e Enriquecimento Steam)
+# Arquitetura e Contrato de Dados
 
-> **Status:** Sprints 1–5, Resumo Multi-Partida e Sinais Diretos da `.dem` implementados (`MatchPayload` `1.0.0`, `DiagnosticReport` `1.0.0`, catálogo `v0.2.0`, `RecommendationReport` `1.0.0`, `MultiMatchSummary` `1.0.0`, `ContextualInsightsReport` `1.0.0`, `DemoSignalsReport` `1.0.0`, `CombatSignalsReport` `1.0.0`, `EconomySignalsReport` `1.0.0`, `SteamPlayerContext` `1.0.0`). A Sprint 6 (persistência local em SQLite, `DEC-027`) está **implementada** (`storage.py`, `cs2-agent db ingest|list|summary`); a Sprint 7 (interface web local, `DEC-028`) está **implementada** (`web.py`, `cs2-agent web`).
+> **Versão ativa (raiz do repositório):** **v2 Desktop Nativa (Go + Wails + React/TS/Vite)** — consulte a seção [`v2 (raiz do repositório)`](#v2-raiz-do-repositório-app-desktop-nativo-go--wails--reacttypescriptvite-dec-030-a-dec-044) mais abaixo.
+>
+> **Arquivo Histórico — v1 Python (tag `v1.0.0-python`):** as seções imediatamente abaixo documentam apenas o pipeline legado em Python (`demoparser2`, `src/cs2_agent/`, `web.py`, NiceGUI), congelado no histórico do Git e **não presente** na árvore atual.
+
+## [Arquivo Histórico — v1 Python] Sprints 1 a 5 (Camadas L0–L6, Sinais Diretos e Enriquecimento Steam)
 
 ## Visão Geral (Local-First)
 O pipeline separa a leitura pesada do arquivo `.dem` (na máquina do usuário) das etapas posteriores de interpretação:

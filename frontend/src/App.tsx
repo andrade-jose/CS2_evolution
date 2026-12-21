@@ -99,6 +99,13 @@ export default function App() {
         if (pref?.steamId) setSelectedSteamId(pref.steamId);
         if (typeof pref?.isIgl === "boolean") setIsIglState(pref.isIgl);
       })
+      .catch((err) => {
+        if (!active) return;
+        setImportNotice({
+          tone: "error",
+          text: `Não foi possível restaurar o jogador salvo: ${formatBridgeError(err)}`,
+        });
+      })
       .finally(() => {
         if (active) setPrefsReady(true);
       });
@@ -177,10 +184,22 @@ export default function App() {
     const match = (Array.isArray(overview?.players) ? overview.players : []).find(
       (p) => p.steamId === sid
     );
-    void setPreferredPlayer(sid, match?.displayName ?? "");
-    void getPlayerRolePrefs(sid).then((prefs) => {
-      setIsIglState(Boolean(prefs.isIgl));
+    void setPreferredPlayer(sid, match?.displayName ?? "").catch((err) => {
+      setImportNotice({
+        tone: "error",
+        text: `Não foi possível salvar o jogador preferido: ${formatBridgeError(err)}`,
+      });
     });
+    void getPlayerRolePrefs(sid)
+      .then((prefs) => {
+        setIsIglState(Boolean(prefs.isIgl));
+      })
+      .catch((err) => {
+        setImportNotice({
+          tone: "error",
+          text: `Não foi possível carregar preferência IGL: ${formatBridgeError(err)}`,
+        });
+      });
   }
 
   function handleToggleIsIgl(next: boolean) {

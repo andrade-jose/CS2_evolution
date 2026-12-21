@@ -68,6 +68,7 @@ export function OverviewSection({
         <RoleProfileCard
           profile={overview.roleProfile}
           side={selectedSide}
+          matchesCount={safeMatches.length}
           isIgl={isIgl}
           onToggleIgl={onToggleIgl}
           onOpenTraining={onOpenTraining}

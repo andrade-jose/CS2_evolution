@@ -734,7 +734,7 @@ export function MovementHeatmapView({
             </option>
             {availableDemos.map((d) => (
               <option key={d.demoSha256} value={d.demoSha256}>
-                {d.sourceFile} ({d.pointsCount} pts)
+                {d.sourceFile} ({d.pointsCount} pts){d.hasSteamId === false ? " [sem SteamID]" : ""}
               </option>
             ))}
           </select>
@@ -865,6 +865,17 @@ export function MovementHeatmapView({
                 · {projectedPoints.length} pt(s)
               </span>
               {cleanFocusID &&
+                !hasFocusDeaths &&
+                legacyDemosExcluded > 0 && (
+                  <span
+                    className="rounded border border-[#e5a93c]/45 bg-[#e5a93c]/12 px-2 py-0.5 text-[10px] font-medium text-[#f2c46d]"
+                    title="Reimporte esta demo para gravar steamId nas mortes e habilitar o filtro estrito Só minhas."
+                  >
+                    Demo(s) legada(s) sem SteamID — exibindo mortes de todos os jogadores
+                  </span>
+                )}
+              {cleanFocusID &&
+                hasFocusDeaths &&
                 (legacyDemosExcluded > 0 || (isStrictFocusActive && legacyDeathsExcluded > 0)) && (
                   <span
                     className="rounded border border-stone-700/80 bg-[#121110] px-2 py-0.5 text-[10px] text-stone-400"

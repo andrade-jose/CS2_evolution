@@ -272,3 +272,26 @@ func TestClassifyBuyTierAndRecordBuyTierStat(t *testing.T) {
 		t.Fatalf("bucket TR eco inesperado: %+v", bt)
 	}
 }
+
+func TestIsValidEnemyKillRejectsTeamKillAndSuicide(t *testing.T) {
+	ct1 := &common.Player{SteamID64: 1001, Team: common.TeamCounterTerrorists}
+	ct2 := &common.Player{SteamID64: 1002, Team: common.TeamCounterTerrorists}
+	tr1 := &common.Player{SteamID64: 2001, Team: common.TeamTerrorists}
+	bot := &common.Player{SteamID64: 0, Team: common.TeamTerrorists, IsBot: true}
+
+	if !IsValidEnemyKill(ct1, tr1) {
+		t.Fatal("esperava abate inimigo válido CT -> TR")
+	}
+	if IsValidEnemyKill(ct1, ct2) {
+		t.Fatal("team kill não deve contar como abate válido")
+	}
+	if IsValidEnemyKill(ct1, ct1) {
+		t.Fatal("suicídio não deve contar como abate válido")
+	}
+	if IsValidEnemyKill(bot, ct1) {
+		t.Fatal("bot não deve contar como abate válido")
+	}
+	if IsValidEnemyKill(nil, ct1) || IsValidEnemyKill(ct1, nil) {
+		t.Fatal("killer ou victim nil não deve contar como abate válido")
+	}
+}

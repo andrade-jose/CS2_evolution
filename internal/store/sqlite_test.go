@@ -215,3 +215,24 @@ func TestPreferredPlayerPersistence(t *testing.T) {
 		t.Fatalf("esperava preferência limpa, obtido: %+v (err=%v)", cleared, err)
 	}
 }
+
+func TestCorruptedPayloadJSONReturnsError(t *testing.T) {
+	dbPath := createTestDB(t)
+	db, _, _, err := getSharedDB(dbPath)
+	if err != nil {
+		t.Fatalf("erro abrindo db: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE matches SET payload_json = '{not-json' WHERE focus_steamid = ?`, "76561198000000001"); err != nil {
+		t.Fatalf("erro corrompendo payload_json: %v", err)
+	}
+	if _, err := GetCoachOverview(dbPath, "76561198000000001", "", "all"); err == nil {
+		t.Fatal("esperava erro explícito em GetCoachOverview para payload_json corrompido")
+	} else if !strings.Contains(err.Error(), "payload_json corrompido") {
+		t.Fatalf("mensagem de erro inesperada em GetCoachOverview: %v", err)
+	}
+	if _, err := GetMatchDetail(dbPath, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "76561198000000001", "0.1.0", "all"); err == nil {
+		t.Fatal("esperava erro explícito em GetMatchDetail para payload_json corrompido")
+	} else if !strings.Contains(err.Error(), "payload_json corrompido") {
+		t.Fatalf("mensagem de erro inesperada em GetMatchDetail: %v", err)
+	}
+}

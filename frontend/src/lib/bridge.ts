@@ -223,12 +223,8 @@ export async function getPreferredPlayer(): Promise<PreferredPlayer> {
   if (!app?.GetPreferredPlayer) {
     return { steamId: "" };
   }
-  try {
-    const res = await app.GetPreferredPlayer();
-    return res ?? { steamId: "" };
-  } catch {
-    return { steamId: "" };
-  }
+  const res = await app.GetPreferredPlayer();
+  return res ?? { steamId: "" };
 }
 
 export async function setPreferredPlayer(
@@ -237,11 +233,7 @@ export async function setPreferredPlayer(
 ): Promise<void> {
   const app = getWailsApp();
   if (!app?.SetPreferredPlayer) return;
-  try {
-    await app.SetPreferredPlayer(steamId, displayName);
-  } catch {
-    // Silencia falha de persistência de preferência para não interromper a UI.
-  }
+  await app.SetPreferredPlayer(steamId, displayName);
 }
 
 export async function getPlayerRolePrefs(
@@ -251,15 +243,11 @@ export async function getPlayerRolePrefs(
   if (!app?.GetPlayerRolePrefs) {
     return { steamId, isIgl: false };
   }
-  try {
-    const res = await app.GetPlayerRolePrefs(steamId);
-    return {
-      steamId: res?.steamId ?? steamId,
-      isIgl: Boolean(res?.isIgl),
-    };
-  } catch {
-    return { steamId, isIgl: false };
-  }
+  const res = await app.GetPlayerRolePrefs(steamId);
+  return {
+    steamId: res?.steamId ?? steamId,
+    isIgl: Boolean(res?.isIgl),
+  };
 }
 
 export async function setIsIGL(steamId: string, isIgl: boolean): Promise<void> {

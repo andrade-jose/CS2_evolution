@@ -1,45 +1,63 @@
 # Regras Determinísticas e Calibração
 
-> **Status:** Sprint 2 implementada (`ruleset_version: "0.1.0"`) — portões conservadores, agregações L4 e 5 regras determinísticas ativas.
+> **Versão ativa (v2 Go, `ruleset_version: "2.0.0-native"`):** implementada em `internal/parser/native.go`, `internal/store/ingest.go` e `internal/store/metrics_signals.go`.
+>
+> A seção da **v1 Python (`0.1.0` / `demoparser2`)** foi movida para o final deste documento como **Arquivo Histórico (tag `v1.0.0-python`)** para não conflitar com os limiares reais do motor Go atual.
 
-## Princípios do Motor Conservador
-1. **Conservadorismo acima de cobertura:** é preferível omitir um diagnóstico duvidoso do que gerar um falso positivo que reduza a confiança do jogador.
-2. **Contexto de round e economia:** toda regra deve considerar a situação do round antes de pontuar ou sinalizar um gargalo:
-   - `pistol`: rounds de pistola com dinâmica própria.
-   - `eco`: rounds sem investimento significativo, onde duelos desfavoráveis podem ser esperados.
-   - `force`: compras forçadas ou semi-buy.
-   - `full_buy`: rounds armados completos, base principal para comparações consistentes.
-3. **Filtros de elegibilidade:** excluir rounds inválidos, desconexões, pausas técnicas, rounds já decididos (ex.: caça pós-plant sem impacto) ou amostras insuficientes.
-4. **Evidências auditáveis:** nenhum diagnóstico pode ser emitido sem apontar ao menos uma ocorrência concreta com `round` e `tick`.
-5. **Política de prioridade:** limitar a saída final aos gargalos mais claros e recorrentes, evitando sobrecarga de alertas ao jogador.
+---
 
-## Portões Estatísticos e Fórmula de Impacto (L4–L6)
+## Motor Ativo — v2 Go (`ruleset_version: "2.0.0-native"`)
+
+### Regras de alerta (padrões negativos) em `internal/store/ingest.go`
+| ID | Categoria | Gatilho e amostra mínima |
+| :--- | :--- | :--- |
+| `RULE-TRD-001` | `trocas` | `deaths >= 6` e `untraded_deaths / deaths >= 0.55` (`high` se `>= 0.72`; janela de troca `4s`). |
+| `RULE-OPN-001` | `abertura` | `openK + openD >= 4` e `openD - openK >= 2`. |
+| `RULE-ECO-001` | `economia` | `econ_rounds >= 6` e `misaligned_buys / econ_rounds >= 0.30`. |
+
+- **Diversificação (`internal/store/metrics_signals.go`):** `DiversifyCombatMoments` limita a `12` ocorrências com no máximo `3` por categoria em round-robin determinístico; `DiversifyCallouts` aplica teto `maxPerCategory = 2`.
+
+### Sinais positivos (`BuildPositiveSignals` — `internal/store/metrics_signals.go`)
+Limite de **6 sinais** e **máximo de 2 por categoria**, bloqueando amostras abaixo de `minSample`:
+| ID | Categoria | Limiar e amostra mínima |
+| :--- | :--- | :--- |
+| `POS-OPN-001` | `abertura` | `openK + openD >= 6`, `openK - openD >= 2`, taxa `>= 58%`. |
+| `POS-WPN-001` | `arma` | `kills >= 6` e (`HS% >= 45%` com `K/D >= 1.0`, ou `K/D >= 1.35`). |
+| `POS-TRD-001` | `trocas` | `trade_deaths >= 8` e taxa trocada `>= 55%`. |
+| `POS-UTL-001` | `utilitarias` | `eligible_deaths >= 8` e morte com utilitária sobrando `<= 25%`. |
+| `POS-FLS-001` | `flash` | `valid_rounds >= 10` e (`flash_assists >= 3` com `>= 0.12/rd` e baixo fogo amigo, ou `enemies_flashed >= 10` com `>= 0.45/rd`). |
+| `POS-KIT-001` | `economia` | Lado CT/Geral, `ct_buy_rounds >= 6`, posse `>= 70%` e `zero_team_kit_rounds == 0`. |
+| `POS-ECO-001` | `economia` | `eco + force >= 4` rounds e (`ADR >= 65` com `K/D >= 0.85`, ou `winRate >= 45%`). |
+| `POS-PHS-001` | `fases` | Fase (`early`/`mid`/`late`) com `kills + deaths >= 6`, saldo `>= +3` e taxa `>= 62%`. |
+
+### Classificações do parser (`internal/parser/native.go`)
+- **`buy_tiers` (`ClassifyBuyTier`):** `eco` `< $1.700`; `full` CT `>= $3.800` / TR `>= $3.400`; intermediário `force`. Em `BuyTierRow`, `lowSample = true` quando `roundsPlayed > 0 && roundsPlayed < 3`.
+- **`body_hitgroups` (`IsFirearmWeapon` + `ClassifyHitGroup`):** apenas armas de fogo (ignora HE, molotov/incendiária, faca, zeus e dano de mundo) agrupadas em `head`, `chest`, `stomach`, `arms` e `legs`.
+- **`round_phases` (`ClassifyRoundPhase`):** `early` (`0–20s` / `1:55–1:35`), `mid` (`20–65s` / `1:35–0:50`), `late` (`>= 65s` / `0:50–0:00`).
+- **Higiene de eventos:** `IsValidEnemyKill` descarta team kills e suicídios antes de contabilizar kills/assists; `events.MatchStart` reinicia acumuladores quando `RoundsTotal <= 2` (knife round / restart inicial); `MaxPositionEvents = 600` com flag `positions_truncated` e `is_truncated` quando aplicável.
+- **Perfil de estilo (`ComputeRoleAffinity`):** estimativa heurística normalizada (`AWPer`/`Rifler`/`Suporte`, soma 100%) — na UI exibe aviso de **amostra curta** quando `< 3` partidas.
+
+---
+
+## [Arquivo Histórico — v1 Python (tag `v1.0.0-python`)] `ruleset_version: "0.1.0"`
+
+> As notas abaixo pertencem exclusivamente ao pipeline legado em Python (`demoparser2==0.42.2`, `src/cs2_agent/`), preservado apenas na tag Git `v1.0.0-python`.
+
+### Portões Estatísticos Legados (L4–L6)
 - **Taxa com encolhimento Beta-Binomial (L4):** `shrunk_rate = (hits + alpha0) / (eligible + prior_strength)`, onde `alpha0 = reference_rate * prior_strength` e `prior_strength = 10.0`.
 - **Intervalo de Confiança de Wilson (95%, `z = 1.96`):** evita disparos com amostras pequenas ou extremas.
-- **Disparo simultâneo (L5):** uma regra só entra em `findings` se cumprir os 4 critérios ao mesmo tempo:
-  1. `eligible >= min_samples` (caso contrário vai para `insufficient_data`);
-  2. `ci_low > reference_rate`;
-  3. `shrunk_rate - reference_rate >= min_effect_size`;
-  4. `len(evidence) >= 1` com `(round, tick)` auditáveis.
-- **Win Probability Tabular (L2) e Impacto (L6):** tabela base 5v5 por `(focus_alive, opp_alive)` ajustada por bomba plantada (`±0.10`) e faixa econômica (`anti_eco +0.10`, `eco -0.10`). O ranqueamento usa `impact_score = mean_wp_swing_lost * (hits / rounds_valid) * confidence * trainability`, exibindo no máximo 3 prioridades (`priorities`).
+- **Disparo simultâneo (L5):** `eligible >= min_samples`, `ci_low > reference_rate`, `shrunk_rate - reference_rate >= min_effect_size`, e `len(evidence) >= 1`.
 
-## Registro de Regras e Limiares (`ruleset_version: "0.1.0"`)
-| ID da Regra | Fundamento | Elegibilidade | `min_samples` | `reference_rate` | `min_effect_size` | Evidência (`round`, `tick`) | Status |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `RULE-MOV-001` | `counter_strafe` | Rifles (`ak47`, `m4a1`, `m4a1_silencer`, `famas`, `galilar`, `aug`, `sg553`), `!duck`, `!air`, `enemy_in_fov`, `!round_decided`, round válido; erro se `spd_min / spd_max_wpn > 0.37` (`0.34 + 0.03`) | 20 | 22% | +10 p.p. | Sim | Ativa (`0.1.0`) |
-| `RULE-TRD-001` | `trading` | Mortes do foco em `[freeze_end, end]`, round válido, `!round_decided`, `!clutch_1vx`, não `eco`; erro se killer não morrer para aliado em `<= 5.0s` | 8 | 55% | +12 p.p. | Sim | Ativa (`0.1.0`) |
-| `RULE-OPN-001` | `opening_duels` | Primeira morte do round (`[freeze_end, end]`) envolvendo o foco em `full_buy`, `force` ou `pistol`, round válido; erro se foco perdeu | 6 | 50% | +15 p.p. | Sim | Ativa (`0.1.0`) |
-| `RULE-UTL-001` | `utility_flash` | Flashes do foco em round válido e `!round_decided`; erro se `team_blind_s >= 1.0s` | 6 | 12% | +10 p.p. | Sim | Ativa (`0.1.0`) |
-| `RULE-ECO-001` | `economy_discipline` | Rounds válidos onde foco está em `eco`/`force` contra `full_buy`/`anti_eco`; erro se morte precoce (`<= 25s` pós-`freeze_end`), `!clutch_1vx`, sem kill/assist prévio e sem troca | 5 | 25% | +15 p.p. | Sim | Ativa (`0.1.0`) |
+### Registro de Regras Legadas (`ruleset_version: "0.1.0"`)
+| ID da Regra | Fundamento | Elegibilidade | `min_samples` | `reference_rate` | `min_effect_size` | Evidência (`round`, `tick`) |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| `RULE-MOV-001` | `counter_strafe` | Rifles, `!duck`, `!air`, `enemy_in_fov`, `!round_decided`; erro se `spd_min / spd_max_wpn > 0.37` | 20 | 22% | +10 p.p. | Sim |
+| `RULE-TRD-001` | `trading` | Mortes em `[freeze_end, end]`, `!round_decided`, `!clutch_1vx`, não `eco`; erro se sem trade em `<= 5.0s` | 8 | 55% | +12 p.p. | Sim |
+| `RULE-OPN-001` | `opening_duels` | Primeira morte do round em `full_buy`, `force` ou `pistol`; erro se foco perdeu | 6 | 50% | +15 p.p. | Sim |
+| `RULE-UTL-001` | `utility_flash` | Flashes em round válido; erro se `team_blind_s >= 1.0s` | 6 | 12% | +10 p.p. | Sim |
+| `RULE-ECO-001` | `economy_discipline` | Foco em `eco`/`force` contra `full_buy`/`anti_eco`; erro se morte precoce (`<= 25s`) sem impacto | 5 | 25% | +15 p.p. | Sim |
 
-## Notas de Calibração e Elegibilidade de Rounds (Demos Reais)
-Observações obtidas diretamente na inspeção de demos oficiais da Valve (`samples/demo1.dem`, `de_cache`, `patch_version: 14201`, `valve_demo_2`) com `demoparser2==0.42.2`:
-- **Eventos sintéticos fora de `list_game_events()`:** `round_start` e `round_end` são reconstruídos internamente pelo `demoparser2` e não aparecem na lista retornada por `list_game_events()` (que lista apenas eventos brutos como `round_prestart`, `round_poststart`, `round_freeze_end`, `round_officially_ended`). O coletor L0 deve consultar explicitamente esses eventos sintéticos.
-- **Marcador `round_announce_match_start` no `freeze_end` do Round 1:** em demos oficiais da Valve, o Round 1 inicia em `round_start` (`tick 65`) e `begin_new_match` (`tick 66`), enquanto `round_announce_match_start` dispara somente no `round_freeze_end` (`tick 1761`). O filtro de pré-partida (warmup e knife round) deve descartar apenas rounds cujo encerramento (`round.end`) seja menor ou igual a `match_start_tick`, preservando integralmente o Round 1.
-- **Velocidade `NaN` em ticks esparsos:** ao consultar `parse_ticks(..., ticks=...)` em conjunto esparso de ticks, `velocity_X` e `velocity_Y` em `t-1` podem retornar `NaN`. Esses valores não podem virar `0.0` silenciosamente (o que distorceria `spd_min` para counter-strafe); deve-se usar velocidade derivada de `(X, Y)` entre `t-2` e `t-1` ou omitir `t-1` quando não houver dado finito.
-- **Enum `PlayerConnectedState` em `is_connected`:** no `demoparser2==0.42.2`, `is_connected` vem como inteiro `uint32` onde `0` significa `PlayerConnected` (conectado) e valores `!= 0` representam estados não conectados/em transição. Converter `0` via `bool(0)` marca falsamente todos os rounds como `focus_disconnected=true`.
-- **Bombsite numérico em `bomb_planted`:** no Source 2, o campo `site` de `bomb_planted` traz o índice numérico da entidade (ex.: `337` / `336`), não `"A"` / `"B"`. O bombsite pode ser resolvido com segurança a partir de `user_last_place_name` (`BombsiteA` / `BombsiteB`) do plantador, combinado a um mapa de `site_id -> "A" | "B"` construído por partida (e fallback `null` quando desconhecido).
-- **Salvaguarda L2 para payloads JSON legados (`focus_disconnected` em 100% dos rounds):** payloads gerados antes da correção `DEC-011` (como `samples/demo1.json`) podem trazer `focus_disconnected: true` em todos os rounds mesmo com o jogador ativo durante a partida. A camada L2 (`context.py`) recupera os rounds como válidos apenas quando **todos** os rounds estão marcados como desconectados **e** há atividade ativa (`shots`, abates/assistências, `utility` ou abertura em `engagements`) em pelo menos 50% dos rounds (`>= 2`), emitindo aviso explícito em `status_note`.
-
-
-
+### Notas de Calibração Legadas (`demoparser2==0.42.2`)
+- `round_start` / `round_end` eram sintéticos fora de `list_game_events()`; `round_announce_match_start` ocorria no `freeze_end` do Round 1.
+- `is_connected == 0` (`PlayerConnectedState`) indicava jogador conectado.
+- `bomb_planted.site` vinha como índice numérico de entidade no Source 2, exigindo mapa via `user_last_place_name`.

@@ -23,6 +23,21 @@ import (
 // NativeSchemaVersion identifica o formato JSON nativo salvo em parsed/<sha256>.json.
 const NativeSchemaVersion = "2.0.0-native"
 
+// MaxPositionEvents define o teto de eventos posicionais salvos por demo para evitar JSON excessivo.
+const MaxPositionEvents = 600
+
+// IsValidEnemyKill retorna true apenas para eliminações legítimas entre times opostos,
+// ignorando team kills e suicídios.
+func IsValidEnemyKill(killer, victim *common.Player) bool {
+	if killer == nil || victim == nil || killer.IsBot {
+		return false
+	}
+	if killer.SteamID64 != 0 && killer.SteamID64 == victim.SteamID64 {
+		return false
+	}
+	return killer.Team != victim.Team
+}
+
 // ParsedEvidence registra uma ocorrência bruta extraída diretamente da demo.
 type ParsedEvidence struct {
 	Round   int    `json:"round"`
@@ -622,9 +637,11 @@ type ParsedDemo struct {
 	RoundsTotal   int                   `json:"rounds_total"`
 	ScoreCT       int                   `json:"score_ct"`
 	ScoreTR       int                   `json:"score_tr"`
-	SitePlants    map[string]int        `json:"site_plants,omitempty"`
-	Positions     []ParsedPositionEvent `json:"positions,omitempty"`
-	Players       []ParsedPlayer        `json:"players"`
+	SitePlants         map[string]int        `json:"site_plants,omitempty"`
+	Positions          []ParsedPositionEvent `json:"positions,omitempty"`
+	IsTruncated        bool                  `json:"is_truncated,omitempty"`
+	PositionsTruncated bool                  `json:"positions_truncated,omitempty"`
+	Players            []ParsedPlayer        `json:"players"`
 }
 
 type pendingDeath struct {
@@ -788,6 +805,25 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		pending = nil
 	}
 
+	p.RegisterEventHandler(func(e events.MatchStart) {
+		// Descarta resíduos de knife round ou restart inicial sem arriscar perda no meio da partida.
+		if result.RoundsTotal <= 2 {
+			playersMap = map[uint64]*ParsedPlayer{}
+			roundTeam = map[uint64]common.Team{}
+			roundBuyTier = map[uint64]string{}
+			roundNum = 0
+			roundLiveStartTick = 0
+			openingRecorded = false
+			pending = nil
+			result.RoundsTotal = 0
+			result.ScoreCT = 0
+			result.ScoreTR = 0
+			result.SitePlants = map[string]int{}
+			result.Positions = nil
+			result.PositionsTruncated = false
+		}
+	})
+
 	p.RegisterEventHandler(func(e events.RoundFreezetimeEnd) {
 		gs := p.GameState()
 		if gs.IsWarmupPeriod() {
@@ -841,16 +877,20 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 						evSide = "TR"
 					}
 					if evType != "" {
-						result.Positions = append(result.Positions, ParsedPositionEvent{
-							Type:      evType,
-							Side:      evSide,
-							SteamID64: strconv.FormatUint(pl.SteamID64, 10),
-							Label:     fmt.Sprintf("Spawn %s", evSide),
-							Round:     roundNum,
-							X:         pos.X,
-							Y:         pos.Y,
-							Z:         pos.Z,
-						})
+						if len(result.Positions) < MaxPositionEvents {
+							result.Positions = append(result.Positions, ParsedPositionEvent{
+								Type:      evType,
+								Side:      evSide,
+								SteamID64: strconv.FormatUint(pl.SteamID64, 10),
+								Label:     fmt.Sprintf("Spawn %s", evSide),
+								Round:     roundNum,
+								X:         pos.X,
+								Y:         pos.Y,
+								Z:         pos.Z,
+							})
+						} else {
+							result.PositionsTruncated = true
+						}
 					}
 				}
 			}
@@ -1029,7 +1069,8 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		victim := getPlayer(e.Victim)
 		assister := getPlayer(e.Assister)
 
-		if e.Killer != nil && !e.Killer.IsBot {
+		validEnemyKill := IsValidEnemyKill(e.Killer, e.Victim)
+		if validEnemyKill {
 			if killer != nil {
 				killer.Kills++
 				if tier := roundBuyTier[e.Killer.SteamID64]; tier != "" {
@@ -1056,7 +1097,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				}
 			}
 		}
-		if e.Assister != nil && !e.Assister.IsBot && assister != nil {
+		if validEnemyKill && e.Assister != nil && !e.Assister.IsBot && assister != nil && e.Victim != nil && e.Assister.Team != e.Victim.Team {
 			assister.Assists++
 			if e.Assister.Team == common.TeamCounterTerrorists {
 				assister.CTAssists++
@@ -1099,7 +1140,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			if zone != "" {
 				victim.ZoneDeaths[zone]++
 			}
-			if len(result.Positions) < 150 {
+			if len(result.Positions) < MaxPositionEvents {
 				pos := e.Victim.Position()
 				if pos.X != 0 || pos.Y != 0 {
 					sideLabel := ""
@@ -1123,6 +1164,8 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 						Z:         pos.Z,
 					})
 				}
+			} else {
+				result.PositionsTruncated = true
 			}
 			if e.Victim.Team == common.TeamCounterTerrorists {
 				victim.CTDeaths++
@@ -1268,6 +1311,9 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 	}
 	if parseErr != nil && errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) && result.RoundsTotal == 0 {
 		return nil, fmt.Errorf("demo '%s' parece inválida ou truncada (sem rounds válidos)", fileName)
+	}
+	if parseErr != nil && errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) && result.RoundsTotal > 0 {
+		result.IsTruncated = true
 	}
 
 	if result.Map == "" {

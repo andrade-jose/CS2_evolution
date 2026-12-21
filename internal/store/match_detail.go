@@ -24,7 +24,10 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 		return CoachMatchDetail{}, errors.New("partida não encontrada no banco local")
 	}
 
-	diag, bundle := decodePayload(*target)
+	diag, bundle, err := decodePayload(*target)
+	if err != nil {
+		return CoachMatchDetail{}, err
+	}
 	pLabel := target.FocusSteamID
 	if target.PlayerName.Valid && strings.TrimSpace(target.PlayerName.String) != "" {
 		pLabel = strings.TrimSpace(target.PlayerName.String)
