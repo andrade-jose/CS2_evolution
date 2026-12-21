@@ -47,9 +47,6 @@ flowchart LR
 - **Zero dependência externa em runtime:** o app cria automaticamente `%APPDATA%\CS2Evolution\` no Windows (`os.UserConfigDir()`), com deduplicação por `demo_sha256` e botão **Abrir pasta de dados** na interface.
 - **Retrocompatibilidade sem migração de colunas:** JSONs antigos sem `body_hitgroups`, `flash_impact`, `round_phases`, `weapon_stats`/`by_weapon`, `buy_tiers`, `trade_summary` ou `steamid64` posicional abrem sem erro com fallback seguro e slices sempre inicializadas (`[]`).
 
-> [!TIP]
-> Coloque ou substitua os PNGs dos radares em `frontend/public/radars/<map>.png` (`de_mirage.png`, `de_inferno.png`, `de_dust2.png`, `de_nuke.png`, `de_ancient.png`). O **Quadro Tático** e **Pontos de Morte** usam `object-contain` preservando a proporção da imagem e aplicam fallback SVG esquemático automaticamente se algum arquivo não existir.
-
 ---
 
 ## Screenshots
