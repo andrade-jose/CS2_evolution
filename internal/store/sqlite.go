@@ -601,6 +601,7 @@ CREATE TABLE IF NOT EXISTS tactics (
 	positions TEXT NOT NULL,
 	spawn_notes TEXT NOT NULL DEFAULT '',
 	utility_notes TEXT NOT NULL DEFAULT '',
+	board_json TEXT NOT NULL DEFAULT '',
 	is_custom INTEGER NOT NULL DEFAULT 0,
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
@@ -881,6 +882,10 @@ func OpenAndInitDB(dbPath string) (*sql.DB, string, string, error) {
 	if _, err := db.Exec(matchesSchemaSQL); err != nil {
 		_ = db.Close()
 		return nil, dataDir, target, fmt.Errorf("falha ao inicializar esquema SQLite '%s': %w", target, err)
+	}
+	if err := ensureTacticsBoardColumn(db); err != nil {
+		_ = db.Close()
+		return nil, dataDir, target, fmt.Errorf("falha ao migrar coluna board_json no SQLite '%s': %w", target, err)
 	}
 	if err := ensureTacticsSeeded(db); err != nil {
 		_ = db.Close()

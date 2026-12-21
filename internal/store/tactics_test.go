@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -189,3 +190,104 @@ func TestOpenAndInitDBConcurrentNoBusy(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+func TestTacticsBoardJSONPersistenceAndMigration(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), DBFileName)
+
+	// Cria um banco legado sem a coluna board_json e insere uma tática antiga.
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("erro abrindo sqlite legado: %v", err)
+	}
+	_, err = rawDB.Exec(`
+		CREATE TABLE tactics (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			map TEXT NOT NULL,
+			side TEXT NOT NULL,
+			category TEXT NOT NULL,
+			title TEXT NOT NULL,
+			summary TEXT NOT NULL,
+			positions TEXT NOT NULL,
+			spawn_notes TEXT NOT NULL DEFAULT '',
+			utility_notes TEXT NOT NULL DEFAULT '',
+			is_custom INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		INSERT INTO tactics (
+			map, side, category, title, summary, positions,
+			spawn_notes, utility_notes, is_custom, created_at, updated_at
+		) VALUES (
+			'de_mirage', 'TR', 'Default', 'Tática legada', 'Criada antes do board_json.',
+			'A: 1 · Mid: 3 · B: 1', '', '', 1, '2026-12-19T00:00:00Z', '2026-12-19T00:00:00Z'
+		);
+	`)
+	_ = rawDB.Close()
+	if err != nil {
+		t.Fatalf("erro preparando schema legado: %v", err)
+	}
+
+	// Migração automática ao chamar ListTactics não deve quebrar táticas legadas.
+	items, err := ListTactics(dbPath, "de_mirage", "TR", "Default")
+	if err != nil {
+		t.Fatalf("erro listando após migração: %v", err)
+	}
+	if len(items) != 1 || items[0].Title != "Tática legada" || items[0].BoardJSON != "" {
+		t.Fatalf("tática legada inesperada após migração: %+v", items)
+	}
+
+	// JSON malformado deve ser rejeitado.
+	if _, err := SaveTactic(dbPath, TacticInput{
+		Map:       "de_mirage",
+		Side:      "TR",
+		Category:  "Execute",
+		Title:     "Board inválido",
+		Summary:   "Teste de validação",
+		Positions: "A: 5",
+		BoardJSON: "{not-valid-json",
+	}); err == nil {
+		t.Fatal("esperava erro ao salvar board_json inválido")
+	}
+
+	// Persistência de board_json válido.
+	boardV1 := `{"version":1,"side":"TR","steps":[{"id":"s1","name":"Spawn / Início","players":[{"id":1,"role":"Entry","x":20,"y":80}],"utilities":[{"id":"u1","kind":"smoke","x":45,"y":30}]}]}`
+	created, err := SaveTactic(dbPath, TacticInput{
+		Map:       "de_mirage",
+		Side:      "TR",
+		Category:  "Execute",
+		Title:     "Execute A com quadro",
+		Summary:   "Execução com keyframes salvos.",
+		Positions: "Rampa: 4 · Palácio: 1",
+		BoardJSON: boardV1,
+	})
+	if err != nil {
+		t.Fatalf("erro criando tática com board_json: %v", err)
+	}
+	if created.BoardJSON != boardV1 {
+		t.Fatalf("board_json não preservado no create: %q", created.BoardJSON)
+	}
+
+	// Atualização do board_json.
+	boardV2 := `{"version":1,"side":"TR","steps":[{"id":"s1","name":"Default","players":[{"id":1,"role":"Entry","x":35,"y":65}],"utilities":[]}]}`
+	updated, err := SaveTactic(dbPath, TacticInput{
+		ID:        created.ID,
+		Map:       created.Map,
+		Side:      created.Side,
+		Category:  created.Category,
+		Title:     created.Title,
+		Summary:   created.Summary,
+		Positions: created.Positions,
+		BoardJSON: boardV2,
+	})
+	if err != nil {
+		t.Fatalf("erro atualizando board_json: %v", err)
+	}
+	if updated.BoardJSON != boardV2 {
+		t.Fatalf("board_json não preservado no update: %q", updated.BoardJSON)
+	}
+
+	reloaded, err := ListTactics(dbPath, "de_mirage", "TR", "Execute")
+	if err != nil || len(reloaded) != 1 || reloaded[0].BoardJSON != boardV2 {
+		t.Fatalf("board_json inesperado ao recarregar: %+v (err=%v)", reloaded, err)
+	}
+}

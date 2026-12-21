@@ -26,7 +26,6 @@ import { useEffect, useState } from "react";
 import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/CoachCards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HitGroupBodyCard } from "./components/HitGroupBodyCard";
-import { MapSchematic } from "./components/MapSchematic";
 import { RoleProfileCard } from "./components/RoleProfileCard";
 import { RoundPhasesCard } from "./components/RoundPhasesCard";
 import { Sidebar } from "./components/Sidebar";
@@ -79,19 +78,6 @@ function toneTextClass(tone: CoachTone): string {
       return "text-emerald-400";
     default:
       return "text-stone-100";
-  }
-}
-
-function tonePillClass(tone: CoachTone): string {
-  switch (tone) {
-    case "priority":
-      return "border-red-500/35 bg-red-500/15 text-red-300";
-    case "attention":
-      return "border-[#e5a93c]/40 bg-[#e5a93c]/15 text-[#f2c46d]";
-    case "ok":
-      return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
-    default:
-      return "border-[#c8a97e]/35 bg-[#c8a97e]/12 text-[#e6cfab]";
   }
 }
 
@@ -547,7 +533,6 @@ export default function App() {
   const safeCombatHighlights = Array.isArray(overview?.combatHighlights) ? overview.combatHighlights : [];
   const safeCombatMoments = Array.isArray(combat?.moments) ? combat.moments : [];
   const safeEconomyHighlights = Array.isArray(overview?.economyHighlights) ? overview.economyHighlights : [];
-  const safeMapComparisons = Array.isArray(overview?.mapComparisons) ? overview.mapComparisons : [];
   const safePrimaryKpis = Array.isArray(overview?.primaryKpis) ? overview.primaryKpis : [];
 
   const detailFocusItems = Array.isArray(detail?.focusItems) ? detail.focusItems : [];
@@ -1685,136 +1670,8 @@ export default function App() {
                 </div>
               )}
 
-              {section === "mapa" && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <TacticalRadarIcon className="h-6 w-6 text-[#c8a97e]" />
-                      <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-                          Leitura de Mapa Comparativa
-                        </h1>
-                        <p className="text-xs text-stone-400">
-                          Aproveitamento entre partidas, tendências, zonas quentes e falhas recorrentes por mapa.
-                        </p>
-                      </div>
-                    </div>
-                    {selectedMap && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMap("")}
-                        className="rounded-md border border-stone-700 bg-[#121110] px-2.5 py-1 text-[11px] font-semibold text-stone-300 hover:border-[#c8a97e]"
-                      >
-                        Mostrar todos os mapas
-                      </button>
-                    )}
-                  </div>
-
-                  <MapSchematic maps={safeMapComparisons} />
-
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {safeMapComparisons.map((mp) => {
-                      const topIssues = Array.isArray(mp.topIssues) ? mp.topIssues : [];
-                      const hotZones = Array.isArray(mp.hotZones) ? mp.hotZones : [];
-                      const mpCt = Number.isFinite(mp.ctWinRate) ? mp.ctWinRate : 0;
-                      const mpTr = Number.isFinite(mp.tWinRate) ? mp.tWinRate : 0;
-                      const mpCtPct = mpCt + mpTr > 0 ? (mpCt / (mpCt + mpTr)) * 100 : 50;
-                      return (
-                        <div key={mp.mapName} className="hud-panel space-y-3 rounded-lg p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <h3 className="text-base font-bold text-stone-100">
-                                {mp.mapName}
-                              </h3>
-                              <p className="tabular-nums text-[11px] text-stone-400">
-                                {mp.matchesCount} partida(s) · Win Rate {mp.winRateLabel} · K/D {mp.kdValue} · ADR {mp.adrValue}
-                              </p>
-                            </div>
-                            <span
-                              className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${tonePillClass(
-                                mp.trendTone
-                              )}`}
-                            >
-                              {mp.trendLabel}
-                            </span>
-                          </div>
-
-                          <div>
-                            <div className="tabular-nums mb-1 flex justify-between text-[11px]">
-                              <span className="text-[#7cc0f5]">CT {mp.ctLabel}</span>
-                              <span className="text-[#f2c46d]">TR {mp.tLabel}</span>
-                            </div>
-                            <div className="flex h-2 w-full overflow-hidden rounded-sm bg-stone-800">
-                              <div
-                                className="h-full bg-[#5ea8e6]"
-                                style={{ width: `${mpCtPct}%` }}
-                              />
-                              <div
-                                className="h-full bg-[#e5a93c]"
-                                style={{ width: `${100 - mpCtPct}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid gap-2 text-[11px] sm:grid-cols-2">
-                            <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
-                              <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
-                                Falhas recorrentes
-                              </div>
-                              {topIssues.length > 0 ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {topIssues.map((it) => (
-                                    <span
-                                      key={it}
-                                      className="rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-1.5 py-0.5 text-[10px] text-[#f2c46d]"
-                                    >
-                                      {it}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-stone-400">Sem alertas recorrentes</span>
-                              )}
-                            </div>
-                            <div className="rounded border border-stone-800/90 bg-[#121110]/80 p-2">
-                              <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-stone-500">
-                                Zonas quentes
-                              </div>
-                              {hotZones.length > 0 ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {hotZones.map((z) => (
-                                    <span
-                                      key={z}
-                                      className="rounded border border-stone-700 bg-stone-800/70 px-1.5 py-0.5 text-[10px] text-stone-200"
-                                    >
-                                      {z}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="text-stone-400">Sem mapa de calor salvo</span>
-                              )}
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => setSelectedMap(mp.mapName)}
-                            className="text-xs font-semibold text-[#e6cfab] hover:text-[#f5e4c8]"
-                          >
-                            Filtrar histórico em {mp.mapName}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <BarGroupCard
-                    title="Equilíbrio agregado CT vs TR"
-                    items={overview.mapSideBars}
-                  />
-                </div>
-              )}
+              {/* DEC-040: aba legada de Movimentação / Leitura de Mapa removida;
+                  preservamos MapSchematic.tsx e overview.mapComparisons para futuro módulo de alertas de rotação e melhores posições. */}
 
               {section === "partidas" && (
                 <div className="space-y-5">

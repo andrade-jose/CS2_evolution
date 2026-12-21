@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  LayoutGrid,
   Loader2,
   Pencil,
   Plus,
@@ -10,6 +11,7 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import { deleteTactic, formatBridgeError, listTactics, saveTactic } from "../lib/bridge";
 import type { Tactic, TacticCategory, TacticInput, TacticSide } from "../types/coach";
+import { TacticalBoard } from "./TacticalBoard";
 import { CtShieldIcon, GrenadeSmokeIcon, TrStarIcon } from "./TacticalIcons";
 
 const TACTIC_MAPS = [
@@ -42,10 +44,13 @@ function emptyForm(defaultMap: string): TacticInput {
     positions: "",
     spawnNotes: "",
     utilityNotes: "",
+    boardJson: "",
   };
 }
 
 export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
+  const [subTab, setSubTab] = useState<"playbook" | "board">("playbook");
+  const [boardTacticId, setBoardTacticId] = useState<number | null>(null);
   const [mapFilter, setMapFilter] = useState(
     defaultMap && TACTIC_MAPS.includes(defaultMap) ? defaultMap : ""
   );
@@ -106,9 +111,33 @@ export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
       positions: t.positions || "",
       spawnNotes: t.spawnNotes || "",
       utilityNotes: t.utilityNotes || "",
+      boardJson: t.boardJson || "",
     });
     setFormError(null);
     setModalOpen(true);
+  }
+
+  async function handleSaveBoard(tactic: Tactic, boardJson: string) {
+    const saved = await saveTactic({
+      id: tactic.id,
+      map: tactic.map,
+      side: tactic.side,
+      category: tactic.category,
+      title: tactic.title,
+      summary: tactic.summary,
+      positions: tactic.positions,
+      spawnNotes: tactic.spawnNotes || "",
+      utilityNotes: tactic.utilityNotes || "",
+      boardJson,
+    });
+    setTactics((prev) =>
+      prev.map((item) => (item.id === saved.id ? saved : item))
+    );
+  }
+
+  function openBoardForTactic(t: Tactic) {
+    setBoardTacticId(t.id);
+    setSubTab("board");
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -180,21 +209,61 @@ export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-              Playbook de Táticas
+              {subTab === "playbook" ? "Playbook de Táticas" : "Quadro Tático 2D"}
             </h1>
             <p className="text-xs text-stone-400">
-              Jogadas offline prontas para PUG por mapa, lado e categoria — crie e edite as suas.
+              {subTab === "playbook"
+                ? "Jogadas offline prontas para PUG por mapa, lado e categoria — crie e edite as suas."
+                : "Radar 2D offline com tokens 1–5, utilitárias, passos (keyframes) e reprodução animada."}
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={openNewModal}
-          className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3.5 py-2 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97]"
-        >
-          <Plus className="h-4 w-4" />
-          Nova Tática
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Sub-abas de Táticas"
+            className="inline-flex items-center rounded-md border border-stone-700/80 bg-[#121110] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === "playbook"}
+              onClick={() => setSubTab("playbook")}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                subTab === "playbook"
+                  ? "bg-[#c8a97e]/20 text-[#e6cfab] ring-1 ring-[#c8a97e]/45"
+                  : "text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Playbook
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === "board"}
+              onClick={() => setSubTab("board")}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                subTab === "board"
+                  ? "bg-[#e5a93c]/20 text-[#f2c46d] ring-1 ring-[#e5a93c]/45"
+                  : "text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Quadro Tático
+            </button>
+          </div>
+          {subTab === "playbook" && (
+            <button
+              type="button"
+              onClick={openNewModal}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#c8a97e] px-3.5 py-2 text-xs font-semibold text-stone-950 transition-colors hover:bg-[#d9be97]"
+            >
+              <Plus className="h-4 w-4" />
+              Nova Tática
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filtros */}
@@ -287,7 +356,21 @@ export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
         </div>
       )}
 
-      {loading ? (
+      {subTab === "board" ? (
+        loading ? (
+          <div className="hud-panel flex items-center gap-2 rounded-lg p-6 text-xs text-stone-400">
+            <Loader2 className="h-4 w-4 animate-spin text-[#c8a97e]" />
+            Carregando táticas para o quadro…
+          </div>
+        ) : (
+          <TacticalBoard
+            tactics={safeTactics}
+            selectedTacticId={boardTacticId}
+            onSelectTactic={setBoardTacticId}
+            onSaveBoard={handleSaveBoard}
+          />
+        )
+      ) : loading ? (
         <div className="hud-panel flex items-center gap-2 rounded-lg p-6 text-xs text-stone-400">
           <Loader2 className="h-4 w-4 animate-spin text-[#c8a97e]" />
           Carregando playbook…
@@ -349,6 +432,11 @@ export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
                           Minha tática
                         </span>
                       )}
+                      {t.boardJson && (
+                        <span className="rounded border border-[#e5a93c]/40 bg-[#e5a93c]/12 px-2 py-0.5 text-[#f2c46d]">
+                          Quadro salvo
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -389,7 +477,15 @@ export function TacticsView({ defaultMap = "" }: { defaultMap?: string }) {
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-end gap-2 border-t border-stone-800/80 pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-stone-800/80 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openBoardForTactic(t)}
+                    className="mr-auto inline-flex items-center gap-1 rounded border border-[#e5a93c]/40 bg-[#e5a93c]/10 px-2.5 py-1 text-[11px] font-semibold text-[#f2c46d] transition-colors hover:bg-[#e5a93c]/20"
+                  >
+                    <LayoutGrid className="h-3 w-3" />
+                    Quadro Tático
+                  </button>
                   <button
                     type="button"
                     onClick={() => openEditModal(t)}

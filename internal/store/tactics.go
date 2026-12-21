@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,6 +22,7 @@ type Tactic struct {
 	Positions    string `json:"positions"`
 	SpawnNotes   string `json:"spawnNotes"`
 	UtilityNotes string `json:"utilityNotes"`
+	BoardJSON    string `json:"boardJson"`
 	IsCustom     bool   `json:"isCustom"`
 	CreatedAt    string `json:"createdAt"`
 	UpdatedAt    string `json:"updatedAt"`
@@ -37,6 +39,7 @@ type TacticInput struct {
 	Positions    string `json:"positions"`
 	SpawnNotes   string `json:"spawnNotes"`
 	UtilityNotes string `json:"utilityNotes"`
+	BoardJSON    string `json:"boardJson"`
 }
 
 var validTacticCategories = map[string]string{
@@ -459,6 +462,39 @@ func ensureTacticsSeeded(db *sql.DB) error {
 	return err
 }
 
+func ensureTacticsBoardColumn(db *sql.DB) error {
+	rows, err := db.Query("PRAGMA table_info(tactics)")
+	if err != nil {
+		return err
+	}
+	hasBoard := false
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if strings.EqualFold(name, "board_json") {
+			hasBoard = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if hasBoard {
+		return nil
+	}
+	_, err = db.Exec("ALTER TABLE tactics ADD COLUMN board_json TEXT NOT NULL DEFAULT ''")
+	return err
+}
+
 // ListTactics retorna as táticas filtradas por mapa, lado e categoria, sempre como slice não-nula.
 func ListTactics(dbPath string, mapFilter string, sideFilter string, categoryFilter string) ([]Tactic, error) {
 	db, _, _, err := OpenAndInitDB(dbPath)
@@ -493,7 +529,7 @@ func ListTactics(dbPath string, mapFilter string, sideFilter string, categoryFil
 	if len(clauses) > 0 {
 		where = "WHERE " + strings.Join(clauses, " AND ") + " "
 	}
-	query := "SELECT id, map, side, category, title, summary, positions, spawn_notes, utility_notes, is_custom, created_at, updated_at " +
+	query := "SELECT id, map, side, category, title, summary, positions, spawn_notes, utility_notes, COALESCE(board_json, ''), is_custom, created_at, updated_at " +
 		"FROM tactics " + where +
 		"ORDER BY map ASC, side ASC, is_custom DESC, category ASC, title ASC, id ASC"
 
@@ -509,7 +545,7 @@ func ListTactics(dbPath string, mapFilter string, sideFilter string, categoryFil
 		var isCustom int
 		if err := rows.Scan(
 			&t.ID, &t.Map, &t.Side, &t.Category, &t.Title, &t.Summary,
-			&t.Positions, &t.SpawnNotes, &t.UtilityNotes, &isCustom, &t.CreatedAt, &t.UpdatedAt,
+			&t.Positions, &t.SpawnNotes, &t.UtilityNotes, &t.BoardJSON, &isCustom, &t.CreatedAt, &t.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -547,6 +583,10 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 	}
 	spawnNotes := strings.TrimSpace(input.SpawnNotes)
 	utilityNotes := strings.TrimSpace(input.UtilityNotes)
+	boardJSON := strings.TrimSpace(input.BoardJSON)
+	if boardJSON != "" && !json.Valid([]byte(boardJSON)) {
+		return Tactic{}, errors.New("board_json inválido: informe um JSON válido para os keyframes do quadro tático")
+	}
 
 	db, _, _, err := OpenAndInitDB(dbPath)
 	if err != nil {
@@ -559,10 +599,10 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 		res, err := db.Exec(`
 			INSERT INTO tactics (
 				map, side, category, title, summary, positions,
-				spawn_notes, utility_notes, is_custom, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+				spawn_notes, utility_notes, board_json, is_custom, created_at, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 			mapName, side, category, title, summary, positions,
-			spawnNotes, utilityNotes, now, now,
+			spawnNotes, utilityNotes, boardJSON, now, now,
 		)
 		if err != nil {
 			return Tactic{}, fmt.Errorf("erro ao salvar tática: %w", err)
@@ -581,6 +621,7 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 			Positions:    positions,
 			SpawnNotes:   spawnNotes,
 			UtilityNotes: utilityNotes,
+			BoardJSON:    boardJSON,
 			IsCustom:     true,
 			CreatedAt:    now,
 			UpdatedAt:    now,
@@ -597,10 +638,10 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 	if _, err := db.Exec(`
 		UPDATE tactics
 		SET map = ?, side = ?, category = ?, title = ?, summary = ?, positions = ?,
-		    spawn_notes = ?, utility_notes = ?, is_custom = 1, updated_at = ?
+		    spawn_notes = ?, utility_notes = ?, board_json = ?, is_custom = 1, updated_at = ?
 		WHERE id = ?`,
 		mapName, side, category, title, summary, positions,
-		spawnNotes, utilityNotes, now, input.ID,
+		spawnNotes, utilityNotes, boardJSON, now, input.ID,
 	); err != nil {
 		return Tactic{}, fmt.Errorf("erro ao atualizar tática #%d: %w", input.ID, err)
 	}
@@ -614,6 +655,7 @@ func SaveTactic(dbPath string, input TacticInput) (Tactic, error) {
 		Positions:    positions,
 		SpawnNotes:   spawnNotes,
 		UtilityNotes: utilityNotes,
+		BoardJSON:    boardJSON,
 		IsCustom:     true,
 		CreatedAt:    createdAt,
 		UpdatedAt:    now,

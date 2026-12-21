@@ -918,6 +918,7 @@ export namespace store {
 	    positions: string;
 	    spawnNotes: string;
 	    utilityNotes: string;
+	    boardJson: string;
 	    isCustom: boolean;
 	    createdAt: string;
 	    updatedAt: string;
@@ -937,6 +938,7 @@ export namespace store {
 	        this.positions = source["positions"];
 	        this.spawnNotes = source["spawnNotes"];
 	        this.utilityNotes = source["utilityNotes"];
+	        this.boardJson = source["boardJson"];
 	        this.isCustom = source["isCustom"];
 	        this.createdAt = source["createdAt"];
 	        this.updatedAt = source["updatedAt"];
@@ -952,6 +954,7 @@ export namespace store {
 	    positions: string;
 	    spawnNotes: string;
 	    utilityNotes: string;
+	    boardJson: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new TacticInput(source);
@@ -968,6 +971,7 @@ export namespace store {
 	        this.positions = source["positions"];
 	        this.spawnNotes = source["spawnNotes"];
 	        this.utilityNotes = source["utilityNotes"];
+	        this.boardJson = source["boardJson"];
 	    }
 	}
 	

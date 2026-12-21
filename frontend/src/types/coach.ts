@@ -1,10 +1,10 @@
+// DEC-040: "mapa" removido da navegação principal; MapStatRow permanece abaixo para compatibilidade/reuso futuro.
 export type CoachSectionKey =
   | "inicio"
   | "treino"
   | "combate"
   | "economia"
   | "partidas"
-  | "mapa"
   | "taticas";
 
 export type TacticSide = "CT" | "TR";
@@ -17,6 +17,36 @@ export type TacticCategory =
   | "Retake"
   | "Eco/Force";
 
+export type UtilityMarkerKind = "smoke" | "flash" | "molotov";
+
+export interface BoardPlayerToken {
+  id: number;
+  role: string;
+  x: number;
+  y: number;
+}
+
+export interface BoardUtilityMarker {
+  id: string;
+  kind: UtilityMarkerKind;
+  x: number;
+  y: number;
+}
+
+export interface BoardKeyframe {
+  id: string;
+  name: string;
+  note?: string;
+  players: BoardPlayerToken[];
+  utilities: BoardUtilityMarker[];
+}
+
+export interface TacticalBoardData {
+  version: 1;
+  side: TacticSide;
+  steps: BoardKeyframe[];
+}
+
 export interface Tactic {
   id: number;
   map: string;
@@ -27,6 +57,7 @@ export interface Tactic {
   positions: string;
   spawnNotes: string;
   utilityNotes: string;
+  boardJson?: string;
   isCustom: boolean;
   createdAt: string;
   updatedAt: string;
@@ -42,6 +73,7 @@ export interface TacticInput {
   positions: string;
   spawnNotes: string;
   utilityNotes: string;
+  boardJson?: string;
 }
 
 export type CoachTone = "priority" | "attention" | "ok" | "neutral";
