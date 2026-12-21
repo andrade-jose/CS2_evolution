@@ -1,10 +1,10 @@
-// DEC-040: "mapa" removido da navegação principal; MapStatRow permanece abaixo para compatibilidade/reuso futuro.
 export type CoachSectionKey =
   | "inicio"
   | "treino"
   | "combate"
   | "economia"
   | "partidas"
+  | "movimentacao"
   | "taticas";
 
 export type TacticSide = "CT" | "TR";
@@ -45,6 +45,33 @@ export interface TacticalBoardData {
   version: 1;
   side: TacticSide;
   steps: BoardKeyframe[];
+}
+
+export interface RadarPoint {
+  u: number;
+  v: number;
+  floor: "default" | "upper" | "lower" | string;
+  type: "spawn_ct" | "spawn_tr" | "death" | "plant" | string;
+  side?: string;
+  steamId?: string;
+  label?: string;
+  round?: number;
+}
+
+export interface RadarDemoOption {
+  demoSha256: string;
+  sourceFile: string;
+  pointsCount: number;
+}
+
+export interface RadarValidationOverlay {
+  mapName: string;
+  demoSha256?: string;
+  sourceFile?: string;
+  totalFound: number;
+  points: RadarPoint[];
+  availableDemos?: RadarDemoOption[];
+  note?: string;
 }
 
 export interface Tactic {

@@ -169,3 +169,23 @@ func (a *App) SaveTactic(input store.TacticInput) (store.Tactic, error) {
 func (a *App) DeleteTactic(id int64) error {
 	return store.DeleteTactic(a.dbPath, id)
 }
+
+// GetMapRadarPoints retorna eventos posicionais reais consolidados do mapa,
+// já convertidos via WorldToRadar.
+func (a *App) GetMapRadarPoints(mapName string) (store.RadarValidationOverlay, error) {
+	targetDB := strings.TrimSpace(a.dbPath)
+	if targetDB == "" && strings.TrimSpace(a.dataDir) != "" {
+		targetDB = filepath.Join(strings.TrimSpace(a.dataDir), store.DBFileName)
+	}
+	return store.GetMapRadarPoints(targetDB, mapName)
+}
+
+// GetMapMovementPoints retorna eventos posicionais reais (spawns, plants, mortes)
+// do mapa informado, opcionalmente filtrados por demoSHA256.
+func (a *App) GetMapMovementPoints(mapName string, demoSHA256 string) (store.RadarValidationOverlay, error) {
+	targetDB := strings.TrimSpace(a.dbPath)
+	if targetDB == "" && strings.TrimSpace(a.dataDir) != "" {
+		targetDB = filepath.Join(strings.TrimSpace(a.dataDir), store.DBFileName)
+	}
+	return store.GetMapMovementPoints(targetDB, mapName, demoSHA256)
+}

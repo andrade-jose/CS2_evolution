@@ -9,6 +9,7 @@ import type {
   IngestResult,
   PlayerRolePrefs,
   PreferredPlayer,
+  RadarValidationOverlay,
   SideFilter,
   Tactic,
   TacticInput,
@@ -28,6 +29,11 @@ interface WailsAppBindings {
   ) => Promise<Tactic[]>;
   SaveTactic: (input: TacticInput) => Promise<Tactic>;
   DeleteTactic: (id: number) => Promise<void>;
+  GetMapRadarPoints: (mapName: string) => Promise<RadarValidationOverlay>;
+  GetMapMovementPoints: (
+    mapName: string,
+    demoSHA256: string
+  ) => Promise<RadarValidationOverlay>;
   GetCoachOverview: (
     selectedSteamID: string,
     mapName: string,
@@ -305,4 +311,48 @@ export async function deleteTactic(id: number): Promise<void> {
     throw new Error("Excluir tática está disponível apenas dentro do app desktop (Wails).");
   }
   await app.DeleteTactic(id);
+}
+
+export async function getMapRadarPoints(
+  mapName: string
+): Promise<RadarValidationOverlay> {
+  return getMapMovementPoints(mapName, "");
+}
+
+export async function getMapMovementPoints(
+  mapName: string,
+  demoSha256 = ""
+): Promise<RadarValidationOverlay> {
+  const app = getWailsApp();
+  if (app?.GetMapMovementPoints) {
+    const res = await app.GetMapMovementPoints(mapName, demoSha256);
+    return {
+      mapName: res?.mapName ?? mapName,
+      demoSha256: res?.demoSha256,
+      sourceFile: res?.sourceFile,
+      totalFound: res?.totalFound ?? 0,
+      points: Array.isArray(res?.points) ? res.points : [],
+      availableDemos: Array.isArray(res?.availableDemos) ? res.availableDemos : [],
+      note: res?.note,
+    };
+  }
+  if (!app?.GetMapRadarPoints) {
+    return {
+      mapName,
+      totalFound: 0,
+      points: [],
+      availableDemos: [],
+      note: "Leitura de pontos reais disponível apenas dentro do app desktop (Wails).",
+    };
+  }
+  const res = await app.GetMapRadarPoints(mapName);
+  return {
+    mapName: res?.mapName ?? mapName,
+    demoSha256: res?.demoSha256,
+    sourceFile: res?.sourceFile,
+    totalFound: res?.totalFound ?? 0,
+    points: Array.isArray(res?.points) ? res.points : [],
+    availableDemos: Array.isArray(res?.availableDemos) ? res.availableDemos : [],
+    note: res?.note,
+  };
 }

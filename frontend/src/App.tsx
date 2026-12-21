@@ -26,6 +26,7 @@ import { useEffect, useState } from "react";
 import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/CoachCards";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HitGroupBodyCard } from "./components/HitGroupBodyCard";
+import { MovementHeatmapView } from "./components/MovementHeatmapView";
 import { RoleProfileCard } from "./components/RoleProfileCard";
 import { RoundPhasesCard } from "./components/RoundPhasesCard";
 import { Sidebar } from "./components/Sidebar";
@@ -611,6 +612,11 @@ export default function App() {
           >
           {section === "taticas" ? (
             <TacticsView defaultMap={selectedMap} />
+          ) : section === "movimentacao" ? (
+            <MovementHeatmapView
+              defaultMap={selectedMap}
+              focusSteamId={overview?.selectedSteamId || selectedSteamId}
+            />
           ) : (
           <>
           {activePlayerReady && overview && (

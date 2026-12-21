@@ -6,6 +6,7 @@ import {
   FolderOpen,
   Gamepad2,
   Home,
+  Map as MapIcon,
   PiggyBank,
   Target,
 } from "lucide-react";
@@ -26,14 +27,13 @@ interface SidebarProps {
   onOpenDataDir?: () => void;
 }
 
-// DEC-040: aba legada de Movimentação / Leitura de Mapa removida da navegação principal.
-// Reservado para futuro módulo de alertas de rotação e melhores posições.
 const NAV_ITEMS: { key: CoachSectionKey; label: string; icon: typeof Home }[] = [
   { key: "inicio", label: "Início do Coach", icon: Home },
   { key: "treino", label: "Plano de Treino", icon: Target },
   { key: "combate", label: "Combate & Mira", icon: Crosshair },
   { key: "economia", label: "Economia & Granadas", icon: PiggyBank },
   { key: "partidas", label: "Partidas", icon: Gamepad2 },
+  { key: "movimentacao", label: "Movimentação", icon: MapIcon },
   { key: "taticas", label: "Táticas", icon: BookOpen },
 ];
 
