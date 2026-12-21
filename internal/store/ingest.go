@@ -222,6 +222,10 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 			"body_hitgroups": pl.BodyHitGroups,
 			"round_phases":   pl.RoundPhases,
 			"weapon_stats":   pl.WeaponStats,
+			"trade_summary": map[string]any{
+				"untraded_deaths": pl.UntradedDeaths,
+				"deaths":          pl.Deaths,
+			},
 		},
 		"economy_signals": map[string]any{
 			"individual_economy": map[string]any{
@@ -231,12 +235,13 @@ func buildNativeBundle(parsed *parser.ParsedDemo, pl parser.ParsedPlayer) (strin
 				"misaligned_rate":   econRate,
 			},
 			"defuse_kit_discipline": map[string]any{
-				"status":                 kitStatus,
-				"focus_kit_rounds":       pl.CTKitRounds,
-				"ct_kit_eligible_rounds": pl.CTBuyRounds,
-				"focus_kit_rate":         kitRate,
+				"status":                   kitStatus,
+				"focus_kit_rounds":         pl.CTKitRounds,
+				"ct_kit_eligible_rounds":   pl.CTBuyRounds,
+				"focus_kit_rate":           kitRate,
 				"zero_team_kit_buy_rounds": pl.ZeroTeamKitRounds,
 			},
+			"buy_tiers": pl.BuyTiers,
 		},
 		"demo_signals": map[string]any{
 			"utility_lost_on_death": map[string]any{

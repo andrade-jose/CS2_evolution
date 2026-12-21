@@ -13,8 +13,6 @@ export function GetDatabaseStatus():Promise<store.DatabaseStatus>;
 
 export function GetMapMovementPoints(arg1:string,arg2:string):Promise<store.RadarValidationOverlay>;
 
-export function GetMapRadarPoints(arg1:string):Promise<store.RadarValidationOverlay>;
-
 export function GetMatchDetail(arg1:string,arg2:string,arg3:string,arg4:string):Promise<store.CoachMatchDetail>;
 
 export function GetPlayerRolePrefs(arg1:string):Promise<store.PlayerRolePrefs>;
@@ -24,8 +22,6 @@ export function GetPreferredPlayer():Promise<store.PreferredPlayer>;
 export function ImportDemoDirectory(arg1:string):Promise<store.BatchIngestResult>;
 
 export function ImportDemoFile(arg1:string):Promise<store.IngestResult>;
-
-export function InspectDemoPath(arg1:string):Promise<parser.DemoInspection>;
 
 export function ListTactics(arg1:string,arg2:string,arg3:string):Promise<Array<store.Tactic>>;
 

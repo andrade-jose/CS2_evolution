@@ -33,7 +33,7 @@ const NAV_ITEMS: { key: CoachSectionKey; label: string; icon: typeof Home }[] = 
   { key: "combate", label: "Combate & Mira", icon: Crosshair },
   { key: "economia", label: "Economia & Granadas", icon: PiggyBank },
   { key: "partidas", label: "Partidas", icon: Gamepad2 },
-  { key: "movimentacao", label: "Movimentação", icon: MapIcon },
+  { key: "movimentacao", label: "Pontos de Morte", icon: MapIcon },
   { key: "taticas", label: "Táticas", icon: BookOpen },
 ];
 

@@ -152,7 +152,7 @@ func TestProjectParsedPositionsAndGetMapRadarPoints(t *testing.T) {
 	dbPath := filepath.Join(baseDir, DBFileName)
 
 	// Mapa sem demo salva retorna lista vazia não-nula + nota amigável
-	empty, err := GetMapRadarPoints(dbPath, "de_mirage")
+	empty, err := GetMapMovementPoints(dbPath, "de_mirage", "")
 	if err != nil {
 		t.Fatalf("erro inesperado em mapa vazio: %v", err)
 	}
@@ -185,9 +185,9 @@ func TestProjectParsedPositionsAndGetMapRadarPoints(t *testing.T) {
 		t.Fatalf("erro salvando demo de teste: %v", err)
 	}
 
-	ov, err := GetMapRadarPoints(dbPath, "de_nuke")
+	ov, err := GetMapMovementPoints(dbPath, "de_nuke", "")
 	if err != nil {
-		t.Fatalf("erro em GetMapRadarPoints(de_nuke): %v", err)
+		t.Fatalf("erro em GetMapMovementPoints(de_nuke): %v", err)
 	}
 	if ov.TotalFound != 4 || len(ov.Points) != 4 || ov.SourceFile != "nuke_pos.dem" {
 		t.Fatalf("overlay inesperado: %+v", ov)

@@ -271,29 +271,14 @@ export interface CombatMoment {
   perRoundRate: number;
   roundsSummary: string;
   ruleTitle: string;
+  ruleId?: string;
+  category?: string;
   cause: string;
   nextAction: string;
   tone: CoachTone;
   demoSha256: string;
   steamId: string;
   ruleset: string;
-}
-
-export interface MapStatRow {
-  mapName: string;
-  matchesCount: number;
-  winRate: number;
-  winRateLabel: string;
-  ctWinRate: number;
-  tWinRate: number;
-  ctLabel: string;
-  tLabel: string;
-  kdValue: string;
-  adrValue: string;
-  trendLabel: string;
-  trendTone: CoachTone;
-  topIssues: string[];
-  hotZones: string[];
 }
 
 export interface DemoFileEntry {
@@ -359,11 +344,61 @@ export interface FlashSummary {
   enemiesFlashed: number;
   teamFlashed: number;
   flashAssists: number;
+  flashAssistsPerRound?: number;
   utilLostDeaths: number;
   utilLostTotal: number;
+  utilLostDeathRate?: number;
   hasData: boolean;
   summary: string;
   tone: CoachTone;
+}
+
+export interface MetricSignal {
+  id: string;
+  category: string;
+  title: string;
+  metric: string;
+  value: string;
+  rawValue: number;
+  sample: number;
+  minSample: number;
+  lowSample: boolean;
+  detail: string;
+}
+
+export interface BuyTierRow {
+  key: "eco" | "force" | "full" | string;
+  label: string;
+  roundsPlayed: number;
+  roundsWon: number;
+  winRate: number;
+  kills: number;
+  deaths: number;
+  kd: number;
+  damage: number;
+  adr: number;
+  lowSample: boolean;
+}
+
+export interface EconomyUtilitySummary {
+  side: SideFilter;
+  hasUtilityData: boolean;
+  utilLostDeaths: number;
+  utilEligibleDeaths: number;
+  utilLostDeathRate: number;
+  utilTotalLost: number;
+  hasFlashData: boolean;
+  flashAssists: number;
+  flashAssistsPerRound: number;
+  enemiesFlashed: number;
+  teamFlashed: number;
+  hasKitData: boolean;
+  ctKitRounds: number;
+  ctBuyRounds: number;
+  ctKitRate: number;
+  zeroTeamKitRounds: number;
+  hasBuyTierData: boolean;
+  buyTiers: BuyTierRow[];
 }
 
 export interface RoundPhaseBucket {
@@ -465,6 +500,8 @@ export interface CoachOverview {
   flashSummary?: FlashSummary;
   roundPhases?: RoundPhaseSummary;
   weaponStats?: WeaponUsageReport;
+  economyUtility?: EconomyUtilitySummary;
+  positiveSignals?: MetricSignal[];
   primaryKpis: CoachKpi[];
   teamContext?: TeamContext;
   trainingPlan: CoachCallout[];
@@ -474,11 +511,7 @@ export interface CoachOverview {
   economyHighlights: CoachCallout[];
   economyBars: CoachBarItem[];
   utilityBars: CoachBarItem[];
-  mapTeamNotes: string[];
-  mapSideBars: CoachBarItem[];
-  mapComparisons: MapStatRow[];
   matches: CoachMatchCard[];
-  tickExplanation: string;
   technicalAudit: TechnicalAudit;
 }
 
@@ -495,16 +528,5 @@ export interface CoachMatchDetail {
   combatNotes: string[];
   economyNotes: string[];
   mapNotes: string[];
-  tickExplanation: string;
   technicalAudit: TechnicalAudit;
-}
-
-export interface DemoInspection {
-  path: string;
-  fileName: string;
-  sizeBytes: number;
-  sha256: string;
-  parserBackend: string;
-  ready: boolean;
-  note: string;
 }

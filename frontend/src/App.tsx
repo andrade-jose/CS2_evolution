@@ -13,6 +13,7 @@ import {
   Flame,
   FolderOpen,
   FolderPlus,
+  Layers,
   Loader2,
   PlayCircle,
   RefreshCw,
@@ -24,9 +25,11 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BarGroupCard, CalloutCard, TechnicalAuditDrawer } from "./components/CoachCards";
+import { EconomyUtilityCard } from "./components/EconomyUtilityCard";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HitGroupBodyCard } from "./components/HitGroupBodyCard";
 import { MovementHeatmapView } from "./components/MovementHeatmapView";
+import { PositiveSignalsCard } from "./components/PositiveSignalsCard";
 import { RoleProfileCard } from "./components/RoleProfileCard";
 import { RoundPhasesCard } from "./components/RoundPhasesCard";
 import { Sidebar } from "./components/Sidebar";
@@ -96,15 +99,25 @@ const VIDEO_THEMES = [
   "Utilitários & Economia",
 ];
 
-const ROLE_TRACKS: PlayerRole[] = ["AWPer", "Rifler", "Suporte"];
+type TrainingTrackKey = "Geral" | PlayerRole;
+
+const TRAINING_TRACKS: TrainingTrackKey[] = ["Geral", "AWPer", "Rifler", "Suporte"];
 
 const ROLE_TRACK_META: Record<
-  PlayerRole,
+  TrainingTrackKey,
   {
     subtitle: string;
     drills: string[];
   }
 > = {
+  Geral: {
+    subtitle: "Fundamentos universais aplicáveis a qualquer função ou lado da partida.",
+    drills: [
+      "10 min de aquecimento focado em altura de mira (crosshair placement) e parada antes de atirar.",
+      "Revise o minimapa a cada 2–3 segundos para jogar em dupla, garantir trocas e evitar mortes isoladas.",
+      "Nos 10s iniciais do freeze time, alinhe a economia do time e defina qual utilitária usar antes do primeiro duelo.",
+    ],
+  },
   AWPer: {
     subtitle: "Posicionamento seguro, conversão de primeiro tiro e disciplina econômica.",
     drills: [
@@ -131,7 +144,8 @@ const ROLE_TRACK_META: Record<
   },
 };
 
-const ROLE_TRACK_ICON: Record<PlayerRole, typeof Target> = {
+const ROLE_TRACK_ICON: Record<TrainingTrackKey, typeof Target> = {
+  Geral: Layers,
   AWPer: Target,
   Rifler: Compass,
   Suporte: Users,
@@ -226,7 +240,7 @@ export default function App() {
   const [selectedSide, setSelectedSide] = useState<SideFilter>("all");
   const [videoTheme, setVideoTheme] = useState("Todos");
   const [isIgl, setIsIglState] = useState(false);
-  const [roleTrackOverride, setRoleTrackOverride] = useState<PlayerRole | null>(null);
+  const [roleTrackOverride, setRoleTrackOverride] = useState<TrainingTrackKey | null>(null);
   const [showAllRoleVideos, setShowAllRoleVideos] = useState(false);
   const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
   const [overview, setOverview] = useState<CoachOverview | null>(null);
@@ -276,6 +290,22 @@ export default function App() {
     };
   }, []);
 
+  // Atualiza status do banco apenas no boot, após importação/limpeza ou retry manual.
+  useEffect(() => {
+    if (!prefsReady) return;
+    let active = true;
+    fetchDatabaseStatus()
+      .then((status) => {
+        if (active) setDbStatus(status);
+      })
+      .catch(() => {
+        // Erros de carregamento são exibidos pelo fetchCoachOverview.
+      });
+    return () => {
+      active = false;
+    };
+  }, [prefsReady, reloadToken]);
+
   useEffect(() => {
     if (!prefsReady) return;
     let active = true;
@@ -283,33 +313,16 @@ export default function App() {
       setLoading(true);
       setErrorMessage(null);
       try {
-        const [statusRes, overviewRes] = await Promise.allSettled([
-          fetchDatabaseStatus(),
-          fetchCoachOverview(selectedSteamId, selectedMap, selectedSide),
-        ]);
+        const data = await fetchCoachOverview(selectedSteamId, selectedMap, selectedSide);
         if (!active) return;
-
-        if (statusRes.status === "fulfilled") {
-          setDbStatus(statusRes.value);
+        setOverview(data);
+        if (typeof data.isIgl === "boolean") {
+          setIsIglState(data.isIgl);
         }
-        if (overviewRes.status === "fulfilled") {
-          const data = overviewRes.value;
-          setOverview(data);
-          if (typeof data.isIgl === "boolean") {
-            setIsIglState(data.isIgl);
-          }
-          if (selectedSteamId && data.needsPlayerSelection) {
-            setSelectedSteamId("");
-          } else if (!selectedSteamId && data.selectedSteamId) {
-            setSelectedSteamId(data.selectedSteamId);
-          }
-        } else {
-          setOverview(null);
-          setErrorMessage(formatBridgeError(overviewRes.reason));
-          return;
-        }
-        if (statusRes.status === "rejected") {
-          setErrorMessage(formatBridgeError(statusRes.reason));
+        if (selectedSteamId && data.needsPlayerSelection) {
+          setSelectedSteamId("");
+        } else if (!selectedSteamId && data.selectedSteamId) {
+          setSelectedSteamId(data.selectedSteamId);
         }
       } catch (err) {
         if (!active) return;
@@ -562,13 +575,14 @@ export default function App() {
         : "";
 
   const closestRole: PlayerRole = overview?.roleProfile?.closestRole ?? "Rifler";
-  const activeRoleTrack: PlayerRole = roleTrackOverride ?? closestRole;
+  const activeRoleTrack: TrainingTrackKey = roleTrackOverride ?? closestRole;
   const ActiveRoleIcon = ROLE_TRACK_ICON[activeRoleTrack];
 
   const filteredVideos = safeTrainingVideos.filter((v) => {
     const themeOk = videoTheme === "Todos" || v.theme === videoTheme;
     const roleOk =
       showAllRoleVideos ||
+      activeRoleTrack === "Geral" ||
       !Array.isArray(v.roles) ||
       v.roles.length === 0 ||
       v.roles.includes(activeRoleTrack);
@@ -1228,21 +1242,22 @@ export default function App() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
-                          Trilha por perfil
+                          Plano Geral &amp; Trilhas por perfil
                         </div>
                         <p className="text-xs text-stone-300">
-                          Pré-selecionada conforme sua maior afinidade ({closestRole}). Você pode alternar manualmente.
+                          Pré-selecionada conforme sua maior afinidade ({closestRole}). Use <strong>Plano Geral</strong> para fundamentos de qualquer função.
                         </p>
                       </div>
                       <div
                         role="group"
-                        aria-label="Selecionar trilha de treino por perfil"
+                        aria-label="Selecionar plano geral ou trilha por perfil"
                         className="inline-flex flex-wrap items-center gap-1 rounded-md border border-stone-700/80 bg-[#121110] p-1"
                       >
-                        {ROLE_TRACKS.map((role) => {
+                        {TRAINING_TRACKS.map((role) => {
                           const active = activeRoleTrack === role;
                           const isClosest = role === closestRole;
                           const Icon = ROLE_TRACK_ICON[role];
+                          const label = role === "Geral" ? "Plano Geral" : role;
                           return (
                             <button
                               key={role}
@@ -1258,7 +1273,7 @@ export default function App() {
                               }`}
                             >
                               <Icon className="h-3.5 w-3.5" />
-                              {role}
+                              {label}
                               {isClosest && (
                                 <span className="rounded bg-[#c8a97e]/20 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.05em] text-[#e6cfab]">
                                   Seu perfil
@@ -1273,7 +1288,11 @@ export default function App() {
                     <div className="rounded-md border border-stone-800/90 bg-[#121110]/75 p-3">
                       <div className="flex items-center gap-2 text-sm font-bold text-stone-100">
                         <ActiveRoleIcon className="h-4 w-4 text-[#e5a93c]" />
-                        <span>Trilha {activeRoleTrack}</span>
+                        <span>
+                          {activeRoleTrack === "Geral"
+                            ? "Plano Geral (todas as funções)"
+                            : `Trilha ${activeRoleTrack}`}
+                        </span>
                       </div>
                       <p className="mt-0.5 text-xs text-stone-400">
                         {ROLE_TRACK_META[activeRoleTrack].subtitle}
@@ -1537,6 +1556,8 @@ export default function App() {
                         </div>
                       )}
 
+                      <PositiveSignalsCard signals={overview.positiveSignals} side={selectedSide} />
+
                       <BarGroupCard title="Dano e precisão" items={overview.combatBars} />
 
                       <RoundPhasesCard phases={overview.roundPhases} side={selectedSide} />
@@ -1578,6 +1599,11 @@ export default function App() {
                                     <span className="rounded border border-[#c8a97e]/40 bg-[#c8a97e]/12 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#e6cfab]">
                                       {ev.mapName}
                                     </span>
+                                    {ev.category && (
+                                      <span className="rounded border border-stone-700 bg-[#121110] px-2 py-0.5 text-[10px] font-medium uppercase text-stone-300">
+                                        {ev.category}
+                                      </span>
+                                    )}
                                     <span className="tabular-nums rounded border border-[#e5a93c]/40 bg-[#e5a93c]/12 px-2 py-0.5 text-[11px] font-semibold text-[#f2c46d]">
                                       {ev.frequencyLabel}
                                     </span>
@@ -1642,6 +1668,8 @@ export default function App() {
                       mapName={selectedMap}
                     />
                   </div>
+                  <EconomyUtilityCard summary={overview.economyUtility} side={selectedSide} />
+
                   <div className="space-y-3">
                     {safeEconomyHighlights.map((c, i) => (
                       <CalloutCard key={i} callout={c} />

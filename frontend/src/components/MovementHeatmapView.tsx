@@ -661,7 +661,7 @@ export function MovementHeatmapView({
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-stone-100">
-              Movimentação &amp; Pontos de Morte
+              Pontos de Morte
             </h1>
             <p className="text-xs text-stone-400">
               Clusters reais de quedas projetados via WorldToRadar (1024×1024) para ajustar posicionamento e rotação.

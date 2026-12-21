@@ -137,21 +137,3 @@ export function TacticalRadarIcon({ className = "h-4 w-4" }: IconProps) {
     </svg>
   );
 }
-
-/** Mira tática compacta para marcações de lance (Round X · frame Y). */
-export function CrosshairTickIcon({ className = "h-3.5 w-3.5" }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.95}
-      strokeLinecap="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M12 2.8v5.4M12 15.8v5.4M2.8 12h5.4M15.8 12h5.4" />
-      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}

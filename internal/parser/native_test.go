@@ -233,3 +233,42 @@ func TestCanonicalWeaponNameAndRecordEquipmentStat(t *testing.T) {
 		t.Fatalf("ByWeapon CT deveria estar vazio: %+v", stats.CT.ByWeapon)
 	}
 }
+
+func TestClassifyBuyTierAndRecordBuyTierStat(t *testing.T) {
+	cases := []struct {
+		equip int
+		team  common.Team
+		want  string
+	}{
+		{800, common.TeamCounterTerrorists, "eco"},
+		{1699, common.TeamTerrorists, "eco"},
+		{1700, common.TeamCounterTerrorists, "force"},
+		{3799, common.TeamCounterTerrorists, "force"},
+		{3800, common.TeamCounterTerrorists, "full"},
+		{3399, common.TeamTerrorists, "force"},
+		{3400, common.TeamTerrorists, "full"},
+	}
+	for _, tc := range cases {
+		if got := ClassifyBuyTier(tc.equip, tc.team); got != tc.want {
+			t.Errorf("ClassifyBuyTier(%d, %v) = %q, want %q", tc.equip, tc.team, got, tc.want)
+		}
+	}
+
+	var bt SideBuyTierStats
+	recordBuyTierStat(&bt, common.TeamCounterTerrorists, "force", func(st *BuyTierStat) {
+		st.RoundsPlayed++
+		st.RoundsWon++
+		st.Kills += 2
+		st.Damage += 190
+	})
+	recordBuyTierStat(&bt, common.TeamTerrorists, "eco", func(st *BuyTierStat) {
+		st.RoundsPlayed++
+		st.Deaths++
+	})
+	if bt.All.Force.RoundsPlayed != 1 || bt.CT.Force.RoundsWon != 1 || bt.TR.Force.RoundsPlayed != 0 {
+		t.Fatalf("bucket CT force inesperado: %+v", bt)
+	}
+	if bt.All.Eco.RoundsPlayed != 1 || bt.TR.Eco.Deaths != 1 || bt.CT.Eco.RoundsPlayed != 0 {
+		t.Fatalf("bucket TR eco inesperado: %+v", bt)
+	}
+}

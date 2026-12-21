@@ -102,9 +102,6 @@ func TestMandatoryPlayerSelectionAndDetail(t *testing.T) {
 	if chosen.CombatSummary.Moments[0].Occurrences != 1 || !strings.Contains(chosen.CombatSummary.Moments[0].RoundsSummary, "R13") {
 		t.Fatalf("momento de combate inesperado: %+v", chosen.CombatSummary.Moments[0])
 	}
-	if len(chosen.MapComparisons) != 1 || chosen.MapComparisons[0].MapName != "de_cache" {
-		t.Fatalf("comparativo por mapa inesperado: %+v", chosen.MapComparisons)
-	}
 	matchedTrade := false
 	for _, v := range chosen.TrainingVideos {
 		if v.RuleID == "RULE-TRD-001" && v.Matched {

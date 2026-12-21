@@ -295,14 +295,6 @@ func primaryWeaponEquipment(pl *common.Player) *common.Equipment {
 	return best
 }
 
-func primaryWeaponCategory(pl *common.Player) string {
-	w := primaryWeaponEquipment(pl)
-	if w == nil {
-		return ""
-	}
-	return ClassifyWeaponCategory(w)
-}
-
 func applyByWeaponStat(m *WeaponCategoryMap, name string, category string, fn func(*WeaponCategoryStat)) {
 	if m == nil || name == "" || fn == nil {
 		return
@@ -374,6 +366,88 @@ func recordEquipmentStat(s *SideWeaponStats, team common.Team, w *common.Equipme
 	}
 }
 
+// BuyTierStat agrega desempenho por faixa econômica de compra do round.
+type BuyTierStat struct {
+	RoundsPlayed int `json:"rounds_played"`
+	RoundsWon    int `json:"rounds_won"`
+	Kills        int `json:"kills"`
+	Deaths       int `json:"deaths"`
+	Damage       int `json:"damage"`
+}
+
+// BuyTierMap separa o desempenho em eco, force e full buy.
+type BuyTierMap struct {
+	Eco   BuyTierStat `json:"eco"`
+	Force BuyTierStat `json:"force"`
+	Full  BuyTierStat `json:"full"`
+}
+
+// SideBuyTierStats separa o desempenho por tipo de compra em All, CT e TR.
+type SideBuyTierStats struct {
+	All BuyTierMap `json:"all"`
+	CT  BuyTierMap `json:"ct"`
+	TR  BuyTierMap `json:"tr"`
+}
+
+// ClassifyBuyTier classifica o valor de equipamento do jogador em "eco", "force" ou "full".
+func ClassifyBuyTier(equipValue int, team common.Team) string {
+	if equipValue < 1700 {
+		return "eco"
+	}
+	switch team {
+	case common.TeamCounterTerrorists:
+		if equipValue >= 3800 {
+			return "full"
+		}
+		return "force"
+	case common.TeamTerrorists:
+		if equipValue >= 3400 {
+			return "full"
+		}
+		return "force"
+	default:
+		if equipValue >= 3600 {
+			return "full"
+		}
+		return "force"
+	}
+}
+
+// BuyTierBucket retorna o ponteiro do bucket correspondente ao tipo de compra.
+func BuyTierBucket(m *BuyTierMap, tier string) *BuyTierStat {
+	if m == nil {
+		return nil
+	}
+	switch tier {
+	case "eco":
+		return &m.Eco
+	case "force":
+		return &m.Force
+	case "full":
+		return &m.Full
+	default:
+		return nil
+	}
+}
+
+func recordBuyTierStat(s *SideBuyTierStats, team common.Team, tier string, fn func(*BuyTierStat)) {
+	if s == nil || tier == "" || fn == nil {
+		return
+	}
+	if b := BuyTierBucket(&s.All, tier); b != nil {
+		fn(b)
+	}
+	if team == common.TeamCounterTerrorists {
+		if b := BuyTierBucket(&s.CT, tier); b != nil {
+			fn(b)
+		}
+	} else if team == common.TeamTerrorists {
+		if b := BuyTierBucket(&s.TR, tier); b != nil {
+			fn(b)
+		}
+	}
+}
+
 // ParsedPlayer consolida métricas reais por jogador na partida.
 type ParsedPlayer struct {
 	SteamID64         string             `json:"steamid64"`
@@ -420,6 +494,7 @@ type ParsedPlayer struct {
 	FlashStats        *SideFlashMetrics  `json:"flash_stats,omitempty"`
 	RoundPhases       *SideRoundPhases   `json:"round_phases,omitempty"`
 	WeaponStats       *SideWeaponStats   `json:"weapon_stats,omitempty"`
+	BuyTiers          *SideBuyTierStats  `json:"buy_tiers,omitempty"`
 	ZoneDeaths        map[string]int     `json:"zone_deaths,omitempty"`
 	ZoneUntraded      map[string]int     `json:"zone_untraded,omitempty"`
 	TradeEvidence     []ParsedEvidence   `json:"trade_evidence,omitempty"`
@@ -646,6 +721,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 
 	playersMap := map[uint64]*ParsedPlayer{}
 	roundTeam := map[uint64]common.Team{}
+	roundBuyTier := map[uint64]string{}
 	roundNum := 0
 	roundLiveStartTick := 0
 	openingRecorded := false
@@ -664,6 +740,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 				FlashStats:    &SideFlashMetrics{},
 				RoundPhases:   &SideRoundPhases{},
 				WeaponStats:   &SideWeaponStats{},
+				BuyTiers:      &SideBuyTierStats{},
 				ZoneDeaths:    map[string]int{},
 				ZoneUntraded:  map[string]int{},
 			}
@@ -683,6 +760,9 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			}
 			if acc.WeaponStats == nil {
 				acc.WeaponStats = &SideWeaponStats{}
+			}
+			if acc.BuyTiers == nil {
+				acc.BuyTiers = &SideBuyTierStats{}
 			}
 		}
 		return acc
@@ -717,6 +797,7 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		roundLiveStartTick = gs.IngameTick()
 		openingRecorded = false
 		roundTeam = map[uint64]common.Team{}
+		roundBuyTier = map[uint64]string{}
 
 		var ctEquipSum, ctCount, ctKits int
 		var trEquipSum, trCount int
@@ -735,6 +816,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			acc.RoundsPlayed++
 			acc.TotalSpent += pl.MoneySpentThisRound()
 			equip := pl.EquipmentValueCurrent()
+			tier := ClassifyBuyTier(equip, pl.Team)
+			roundBuyTier[pl.SteamID64] = tier
+			recordBuyTierStat(acc.BuyTiers, pl.Team, tier, func(st *BuyTierStat) {
+				st.RoundsPlayed++
+			})
 			if primaryEq := primaryWeaponEquipment(pl); primaryEq != nil {
 				recordEquipmentStat(acc.WeaponStats, pl.Team, primaryEq, func(st *WeaponCategoryStat) {
 					st.RoundsUsed++
@@ -857,6 +943,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if att := getPlayer(e.Attacker); att != nil {
 			att.DamageDealt += dmg
 			if dmg > 0 {
+				if tier := roundBuyTier[e.Attacker.SteamID64]; tier != "" {
+					recordBuyTierStat(att.BuyTiers, e.Attacker.Team, tier, func(st *BuyTierStat) {
+						st.Damage += dmg
+					})
+				}
 				recordEquipmentStat(att.WeaponStats, e.Attacker.Team, e.Weapon, func(st *WeaponCategoryStat) {
 					st.Damage += dmg
 					if IsFirearmWeapon(e.Weapon) {
@@ -941,6 +1032,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 		if e.Killer != nil && !e.Killer.IsBot {
 			if killer != nil {
 				killer.Kills++
+				if tier := roundBuyTier[e.Killer.SteamID64]; tier != "" {
+					recordBuyTierStat(killer.BuyTiers, e.Killer.Team, tier, func(st *BuyTierStat) {
+						st.Kills++
+					})
+				}
 				if e.IsHeadshot {
 					killer.Headshots++
 				}
@@ -990,6 +1086,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 
 		if e.Victim != nil && victim != nil {
 			victim.Deaths++
+			if tier := roundBuyTier[e.Victim.SteamID64]; tier != "" {
+				recordBuyTierStat(victim.BuyTiers, e.Victim.Team, tier, func(st *BuyTierStat) {
+					st.Deaths++
+				})
+			}
 			recordEquipmentStat(victim.WeaponStats, e.Victim.Team, e.Victim.ActiveWeapon(), func(st *WeaponCategoryStat) {
 				st.Deaths++
 			})
@@ -1144,6 +1245,11 @@ func ParseDemoFile(srcPath string) (parsed *ParsedDemo, retErr error) {
 			}
 			if team == e.Winner {
 				acc.RoundsWon++
+				if tier := roundBuyTier[sid]; tier != "" {
+					recordBuyTierStat(acc.BuyTiers, team, tier, func(st *BuyTierStat) {
+						st.RoundsWon++
+					})
+				}
 				if team == common.TeamCounterTerrorists {
 					acc.CTRoundsWon++
 				} else if team == common.TeamTerrorists {

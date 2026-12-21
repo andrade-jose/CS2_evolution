@@ -22,10 +22,6 @@ export function GetMapMovementPoints(arg1, arg2) {
   return window['go']['main']['App']['GetMapMovementPoints'](arg1, arg2);
 }
 
-export function GetMapRadarPoints(arg1) {
-  return window['go']['main']['App']['GetMapRadarPoints'](arg1);
-}
-
 export function GetMatchDetail(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['GetMatchDetail'](arg1, arg2, arg3, arg4);
 }
@@ -44,10 +40,6 @@ export function ImportDemoDirectory(arg1) {
 
 export function ImportDemoFile(arg1) {
   return window['go']['main']['App']['ImportDemoFile'](arg1);
-}
-
-export function InspectDemoPath(arg1) {
-  return window['go']['main']['App']['InspectDemoPath'](arg1);
 }
 
 export function ListTactics(arg1, arg2, arg3) {

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"cs2evolution/internal/parser"
 )
@@ -266,6 +267,111 @@ func ProjectParsedPositions(parsed *parser.ParsedDemo) RadarValidationOverlay {
 	}
 }
 
+type parsedPositionsOnly struct {
+	DemoSHA256 string                       `json:"demo_sha256"`
+	SourceFile string                       `json:"source_file"`
+	Map        string                       `json:"map"`
+	Positions  []parser.ParsedPositionEvent `json:"positions"`
+}
+
+type radarCacheEntry struct {
+	modTimeNano int64
+	size        int64
+	hasPoints   bool
+	option      RadarDemoOption
+	overlay     RadarValidationOverlay
+}
+
+var (
+	radarCacheMu sync.RWMutex
+	radarCache   = map[string]radarCacheEntry{}
+)
+
+func loadCachedParsedPositions(jsonPath string, needOverlay bool) (radarCacheEntry, bool) {
+	info, err := os.Stat(jsonPath)
+	if err != nil {
+		radarCacheMu.Lock()
+		delete(radarCache, jsonPath)
+		radarCacheMu.Unlock()
+		return radarCacheEntry{}, false
+	}
+	modTimeNano := info.ModTime().UnixNano()
+	size := info.Size()
+
+	radarCacheMu.RLock()
+	cached, ok := radarCache[jsonPath]
+	radarCacheMu.RUnlock()
+	if ok && cached.modTimeNano == modTimeNano && cached.size == size {
+		if !needOverlay || len(cached.overlay.Points) > 0 || !cached.hasPoints {
+			return cached, true
+		}
+	}
+
+	raw, rErr := os.ReadFile(jsonPath)
+	if rErr != nil {
+		return radarCacheEntry{}, false
+	}
+	var slim parsedPositionsOnly
+	if uErr := json.Unmarshal(raw, &slim); uErr != nil {
+		return radarCacheEntry{}, false
+	}
+
+	entry := radarCacheEntry{
+		modTimeNano: modTimeNano,
+		size:        size,
+	}
+	if len(slim.Positions) == 0 {
+		radarCacheMu.Lock()
+		radarCache[jsonPath] = entry
+		radarCacheMu.Unlock()
+		return entry, true
+	}
+
+	if needOverlay {
+		ov := ProjectParsedPositions(&parser.ParsedDemo{
+			DemoSHA256: slim.DemoSHA256,
+			SourceFile: slim.SourceFile,
+			Map:        slim.Map,
+			Positions:  slim.Positions,
+		})
+		if len(ov.Points) > 0 {
+			entry.hasPoints = true
+			entry.overlay = ov
+			entry.option = ov.AvailableDemos[0]
+		}
+	} else {
+		validCount := 0
+		hasDeaths := false
+		hasDeathSteamID := false
+		for _, ev := range slim.Positions {
+			if _, _, _, valid := WorldToRadar(slim.Map, ev.X, ev.Y, ev.Z); !valid {
+				continue
+			}
+			validCount++
+			if ev.Type == "death" {
+				hasDeaths = true
+				if strings.TrimSpace(ev.SteamID64) != "" {
+					hasDeathSteamID = true
+				}
+			}
+		}
+		if validCount > 0 {
+			entry.hasPoints = true
+			entry.option = RadarDemoOption{
+				DemoSHA256:  slim.DemoSHA256,
+				SourceFile:  slim.SourceFile,
+				PointsCount: validCount,
+				HasSteamID:  !hasDeaths || hasDeathSteamID,
+			}
+		}
+	}
+
+	radarCacheMu.Lock()
+	radarCache[jsonPath] = entry
+	radarCacheMu.Unlock()
+	return entry, true
+}
+
 // GetMapMovementPoints lê eventos posicionais das partidas salvas em parsed/<sha256>.json
 // para o mapa informado. Quando demoSHA256 é vazio, consolida todas as demos do mapa com posições.
 func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (RadarValidationOverlay, error) {
@@ -329,40 +435,28 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 	var selectedOverlay *RadarValidationOverlay
 
 	for _, sha := range shas {
+		isTarget := targetSHA != "" && strings.EqualFold(sha, targetSHA)
+		needOverlay := targetSHA == "" || isTarget
 		jsonPath := filepath.Join(parsedDir, sha+".json")
-		raw, rErr := os.ReadFile(jsonPath)
-		if rErr != nil {
-			continue
-		}
-		var parsed parser.ParsedDemo
-		if uErr := json.Unmarshal(raw, &parsed); uErr != nil {
+		entry, ok := loadCachedParsedPositions(jsonPath, needOverlay)
+		if !ok {
 			continue
 		}
 		sawAnyJSON = true
-		if len(parsed.Positions) == 0 {
+		if !entry.hasPoints {
 			continue
 		}
-		ov := ProjectParsedPositions(&parsed)
-		if len(ov.Points) == 0 {
-			continue
-		}
-		hasSteamID := demoHasDeathSteamID(ov.Points)
-		available = append(available, RadarDemoOption{
-			DemoSHA256:  parsed.DemoSHA256,
-			SourceFile:  parsed.SourceFile,
-			PointsCount: len(ov.Points),
-			HasSteamID:  hasSteamID,
-		})
+		available = append(available, entry.option)
 		if targetSHA != "" {
-			if strings.EqualFold(parsed.DemoSHA256, targetSHA) {
-				cp := ov
+			if isTarget {
+				cp := entry.overlay
 				selectedOverlay = &cp
 			}
 		} else {
-			if !hasSteamID {
+			if !entry.option.HasSteamID {
 				legacyCount++
 			}
-			combined = append(combined, ov.Points...)
+			combined = append(combined, entry.overlay.Points...)
 		}
 	}
 
@@ -408,9 +502,4 @@ func GetMapMovementPoints(dbPath string, mapName string, demoSHA256 string) (Rad
 		AvailableDemos: available,
 		Note:           note,
 	}, nil
-}
-
-// GetMapRadarPoints mantém compatibilidade retornando as posições consolidadas do mapa.
-func GetMapRadarPoints(dbPath string, mapName string) (RadarValidationOverlay, error) {
-	return GetMapMovementPoints(dbPath, mapName, "")
 }

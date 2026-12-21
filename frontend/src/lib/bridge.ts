@@ -5,7 +5,6 @@ import type {
   CoachOverview,
   DatabaseStatus,
   DemoFileEntry,
-  DemoInspection,
   IngestResult,
   PlayerRolePrefs,
   PreferredPlayer,
@@ -29,7 +28,6 @@ interface WailsAppBindings {
   ) => Promise<Tactic[]>;
   SaveTactic: (input: TacticInput) => Promise<Tactic>;
   DeleteTactic: (id: number) => Promise<void>;
-  GetMapRadarPoints: (mapName: string) => Promise<RadarValidationOverlay>;
   GetMapMovementPoints: (
     mapName: string,
     demoSHA256: string
@@ -47,7 +45,6 @@ interface WailsAppBindings {
   ) => Promise<CoachMatchDetail>;
   OpenExternalURL: (url: string) => Promise<void>;
   OpenDataDir: () => Promise<void>;
-  InspectDemoPath: (path: string) => Promise<DemoInspection>;
   ImportDemoFile: (path: string) => Promise<IngestResult>;
   ImportDemoDirectory: (dirPath: string) => Promise<BatchIngestResult>;
   ClearMatchHistory: (keepPreferences: boolean) => Promise<ClearHistoryResult>;
@@ -79,6 +76,7 @@ const emptyOverview: CoachOverview = {
   selectedSide: "all",
   needsPlayerSelection: false,
   hasMatches: false,
+  positiveSignals: [],
   primaryKpis: [],
   trainingPlan: [],
   trainingVideos: [],
@@ -87,11 +85,7 @@ const emptyOverview: CoachOverview = {
   economyHighlights: [],
   economyBars: [],
   utilityBars: [],
-  mapTeamNotes: [],
-  mapSideBars: [],
-  mapComparisons: [],
   matches: [],
-  tickExplanation: "",
   technicalAudit: { focusSteamId: "" },
 };
 
@@ -196,14 +190,6 @@ export async function scanDemosInDirectory(dirPath: string): Promise<DemoFileEnt
     throw new Error("Varredura local de demos disponível apenas dentro do app desktop (Wails).");
   }
   return app.ScanDemosInDirectory(dirPath);
-}
-
-export async function inspectDemoPath(path: string): Promise<DemoInspection> {
-  const app = getWailsApp();
-  if (!app?.InspectDemoPath) {
-    throw new Error("Inspeção de demo disponível apenas dentro do app desktop (Wails).");
-  }
-  return app.InspectDemoPath(path);
 }
 
 export async function importDemoFile(path: string): Promise<IngestResult> {
@@ -311,31 +297,12 @@ export async function deleteTactic(id: number): Promise<void> {
   await app.DeleteTactic(id);
 }
 
-export async function getMapRadarPoints(
-  mapName: string
-): Promise<RadarValidationOverlay> {
-  return getMapMovementPoints(mapName, "");
-}
-
 export async function getMapMovementPoints(
   mapName: string,
   demoSha256 = ""
 ): Promise<RadarValidationOverlay> {
   const app = getWailsApp();
-  if (app?.GetMapMovementPoints) {
-    const res = await app.GetMapMovementPoints(mapName, demoSha256);
-    return {
-      mapName: res?.mapName ?? mapName,
-      demoSha256: res?.demoSha256,
-      sourceFile: res?.sourceFile,
-      totalFound: res?.totalFound ?? 0,
-      legacyDemosWithoutSteamId: res?.legacyDemosWithoutSteamId ?? 0,
-      points: Array.isArray(res?.points) ? res.points : [],
-      availableDemos: Array.isArray(res?.availableDemos) ? res.availableDemos : [],
-      note: res?.note,
-    };
-  }
-  if (!app?.GetMapRadarPoints) {
+  if (!app?.GetMapMovementPoints) {
     return {
       mapName,
       totalFound: 0,
@@ -345,7 +312,7 @@ export async function getMapMovementPoints(
       note: "Leitura de pontos reais disponível apenas dentro do app desktop (Wails).",
     };
   }
-  const res = await app.GetMapRadarPoints(mapName);
+  const res = await app.GetMapMovementPoints(mapName, demoSha256);
   return {
     mapName: res?.mapName ?? mapName,
     demoSha256: res?.demoSha256,

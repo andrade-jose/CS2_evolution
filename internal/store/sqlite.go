@@ -155,30 +155,14 @@ type CombatMoment struct {
 	PerRoundRate   float64 `json:"perRoundRate"`
 	RoundsSummary  string  `json:"roundsSummary"`
 	RuleTitle      string  `json:"ruleTitle"`
+	RuleID         string  `json:"ruleId,omitempty"`
+	Category       string  `json:"category,omitempty"`
 	Cause          string  `json:"cause"`
 	NextAction     string  `json:"nextAction"`
 	Tone           string  `json:"tone"`
 	DemoSHA256     string  `json:"demoSha256"`
 	SteamID        string  `json:"steamId"`
 	Ruleset        string  `json:"ruleset"`
-}
-
-// MapStatRow consolida estatísticas comparativas de um mapa entre múltiplas partidas.
-type MapStatRow struct {
-	MapName      string   `json:"mapName"`
-	MatchesCount int      `json:"matchesCount"`
-	WinRate      float64  `json:"winRate"`
-	WinRateLabel string   `json:"winRateLabel"`
-	CTWinRate    float64  `json:"ctWinRate"`
-	TWinRate     float64  `json:"tWinRate"`
-	CTLabel      string   `json:"ctLabel"`
-	TLabel       string   `json:"tLabel"`
-	KDValue      string   `json:"kdValue"`
-	ADRValue     string   `json:"adrValue"`
-	TrendLabel   string   `json:"trendLabel"`
-	TrendTone    string   `json:"trendTone"`
-	TopIssues    []string `json:"topIssues"`
-	HotZones     []string `json:"hotZones"`
 }
 
 // CombatSummary concentra os indicadores de Combate & Mira para o recorte ativo.
@@ -256,15 +240,17 @@ type HitGroupStats struct {
 
 // FlashSummary consolida impacto de flashes e sobras de utilitárias na morte.
 type FlashSummary struct {
-	Side           string `json:"side"`
-	EnemiesFlashed int    `json:"enemiesFlashed"`
-	TeamFlashed    int    `json:"teamFlashed"`
-	FlashAssists   int    `json:"flashAssists"`
-	UtilLostDeaths int    `json:"utilLostDeaths"`
-	UtilLostTotal  int    `json:"utilLostTotal"`
-	HasData        bool   `json:"hasData"`
-	Summary        string `json:"summary"`
-	Tone           string `json:"tone"` // "ok" | "attention" | "neutral"
+	Side                 string  `json:"side"`
+	EnemiesFlashed       int     `json:"enemiesFlashed"`
+	TeamFlashed          int     `json:"teamFlashed"`
+	FlashAssists         int     `json:"flashAssists"`
+	FlashAssistsPerRound float64 `json:"flashAssistsPerRound"`
+	UtilLostDeaths       int     `json:"utilLostDeaths"`
+	UtilLostTotal        int     `json:"utilLostTotal"`
+	UtilLostDeathRate    float64 `json:"utilLostDeathRate"`
+	HasData              bool    `json:"hasData"`
+	Summary              string  `json:"summary"`
+	Tone                 string  `json:"tone"` // "ok" | "attention" | "neutral"
 }
 
 // RoundPhaseBucket resume kills e mortes de uma fase do round.
@@ -392,23 +378,21 @@ type CoachOverview struct {
 	CombatSummary        *CombatSummary     `json:"combatSummary,omitempty"`
 	HitgroupStats        *HitGroupStats     `json:"hitgroupStats,omitempty"`
 	FlashSummary         *FlashSummary      `json:"flashSummary,omitempty"`
-	RoundPhases          *RoundPhaseSummary `json:"roundPhases,omitempty"`
-	WeaponStats          *WeaponUsageReport `json:"weaponStats,omitempty"`
-	PrimaryKpis          []CoachKpi       `json:"primaryKpis"`
+	RoundPhases          *RoundPhaseSummary     `json:"roundPhases,omitempty"`
+	WeaponStats          *WeaponUsageReport     `json:"weaponStats,omitempty"`
+	EconomyUtility       *EconomyUtilitySummary `json:"economyUtility,omitempty"`
+	PositiveSignals      []MetricSignal         `json:"positiveSignals"`
+	PrimaryKpis          []CoachKpi             `json:"primaryKpis"`
 	TeamContext          *TeamContext     `json:"teamContext,omitempty"`
 	TrainingPlan         []CoachCallout   `json:"trainingPlan"`
 	TrainingVideos       []TrainingVideo  `json:"trainingVideos"`
 	CombatHighlights     []CoachCallout   `json:"combatHighlights"`
 	CombatBars           []CoachBarItem   `json:"combatBars"`
 	EconomyHighlights    []CoachCallout   `json:"economyHighlights"`
-	EconomyBars          []CoachBarItem   `json:"economyBars"`
-	UtilityBars          []CoachBarItem   `json:"utilityBars"`
-	MapTeamNotes         []string         `json:"mapTeamNotes"`
-	MapSideBars          []CoachBarItem   `json:"mapSideBars"`
-	MapComparisons       []MapStatRow     `json:"mapComparisons"`
-	Matches              []CoachMatchCard `json:"matches"`
-	TickExplanation      string           `json:"tickExplanation"`
-	TechnicalAudit       TechnicalAudit   `json:"technicalAudit"`
+	EconomyBars          []CoachBarItem         `json:"economyBars"`
+	UtilityBars          []CoachBarItem         `json:"utilityBars"`
+	Matches              []CoachMatchCard       `json:"matches"`
+	TechnicalAudit       TechnicalAudit         `json:"technicalAudit"`
 }
 
 // CoachMatchDetail entrega a visão detalhada de 1 partida com auditoria técnica isolada.
@@ -425,7 +409,6 @@ type CoachMatchDetail struct {
 	CombatNotes     []string             `json:"combatNotes"`
 	EconomyNotes    []string             `json:"economyNotes"`
 	MapNotes        []string             `json:"mapNotes"`
-	TickExplanation string               `json:"tickExplanation"`
 	TechnicalAudit  TechnicalAudit       `json:"technicalAudit"`
 }
 
@@ -551,6 +534,10 @@ type rawBundle struct {
 		BodyHitGroups *parser.SideBodyHitGroups `json:"body_hitgroups"`
 		RoundPhases   *parser.SideRoundPhases   `json:"round_phases"`
 		WeaponStats   *parser.SideWeaponStats   `json:"weapon_stats"`
+		TradeSummary  *struct {
+			UntradedDeaths int `json:"untraded_deaths"`
+			Deaths         int `json:"deaths"`
+		} `json:"trade_summary"`
 	} `json:"combat_signals"`
 	EconomySignals *struct {
 		Individual struct {
@@ -566,6 +553,7 @@ type rawBundle struct {
 			Rate        float64 `json:"focus_kit_rate"`
 			ZeroTeamKit int     `json:"zero_team_kit_buy_rounds"`
 		} `json:"defuse_kit_discipline"`
+		BuyTiers *parser.SideBuyTierStats `json:"buy_tiers"`
 	} `json:"economy_signals"`
 	Insights *struct {
 		ZoneHotspots []struct {
@@ -577,8 +565,6 @@ type rawBundle struct {
 		} `json:"zone_hotspots"`
 	} `json:"insights"`
 }
-
-const tickExplanationText = "O número após 'frame' (tick) indica o instante exato dentro do round no replay do CS2 (64 frames ≈ 1 segundo)."
 
 type ruleCopy struct {
 	title  string
@@ -676,6 +662,8 @@ CREATE TABLE IF NOT EXISTS tactics (
 	created_at TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_matches_player_map ON matches(focus_steamid, map);
+CREATE INDEX IF NOT EXISTS idx_matches_map_lower ON matches(LOWER(map));
 `
 
 const (
@@ -1035,25 +1023,71 @@ func fetchRows(db *sql.DB, focusSteamID string, mapName string) ([]rawRow, error
 	return out, rows.Err()
 }
 
-func buildPlayers(rows []rawRow) []PlayerIdentity {
+func fetchMatchRow(db *sql.DB, demoSHA256 string, focusSteamID string, rulesetVersion string) (*rawRow, error) {
+	query := "SELECT demo_sha256, focus_steamid, ruleset_version, player_name, map, source, " +
+		"rounds_total, rounds_valid, rounds_won, rounds_lost, kills, deaths, assists, " +
+		"triggered_rules_json, has_auxiliary_signals, payload_kind, payload_json " +
+		"FROM matches WHERE demo_sha256 = ? AND focus_steamid = ?"
+	args := []any{strings.TrimSpace(demoSHA256), strings.TrimSpace(focusSteamID)}
+	if rv := strings.TrimSpace(rulesetVersion); rv != "" {
+		query += " AND ruleset_version = ?"
+		args = append(args, rv)
+	}
+	query += " ORDER BY ruleset_version ASC LIMIT 1"
+
+	var r rawRow
+	err := db.QueryRow(query, args...).Scan(
+		&r.DemoSHA256, &r.FocusSteamID, &r.RulesetVersion, &r.PlayerName,
+		&r.Map, &r.Source, &r.RoundsTotal, &r.RoundsValid, &r.RoundsWon,
+		&r.RoundsLost, &r.Kills, &r.Deaths, &r.Assists,
+		&r.TriggeredRulesJSON, &r.HasAuxiliarySignals, &r.PayloadKind, &r.PayloadJSON,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func fetchPlayerIdentities(db *sql.DB) ([]PlayerIdentity, error) {
+	rows, err := db.Query(`
+		SELECT focus_steamid, player_name, map
+		FROM matches
+		ORDER BY focus_steamid ASC, map ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
 	type acc struct {
 		name  string
 		count int
 		maps  map[string]struct{}
 	}
 	grouped := map[string]*acc{}
-	for _, r := range rows {
-		a, ok := grouped[r.FocusSteamID]
+	for rows.Next() {
+		var sid, mapName string
+		var pName sql.NullString
+		if err := rows.Scan(&sid, &pName, &mapName); err != nil {
+			return nil, err
+		}
+		a, ok := grouped[sid]
 		if !ok {
 			a = &acc{maps: map[string]struct{}{}}
-			grouped[r.FocusSteamID] = a
+			grouped[sid] = a
 		}
 		a.count++
-		a.maps[r.Map] = struct{}{}
-		if r.PlayerName.Valid && strings.TrimSpace(r.PlayerName.String) != "" && a.name == "" {
-			a.name = strings.TrimSpace(r.PlayerName.String)
+		a.maps[mapName] = struct{}{}
+		if pName.Valid && strings.TrimSpace(pName.String) != "" && a.name == "" {
+			a.name = strings.TrimSpace(pName.String)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	sids := make([]string, 0, len(grouped))
 	for sid := range grouped {
 		sids = append(sids, sid)
@@ -1083,7 +1117,7 @@ func buildPlayers(rows []rawRow) []PlayerIdentity {
 			Maps:         maps,
 		})
 	}
-	return players
+	return players, nil
 }
 
 func decodePayload(r rawRow) (rawDiagnostic, *rawBundle) {
@@ -1564,16 +1598,25 @@ func buildHitGroupStats(side string, body parser.BodyHitGroups, hasField bool) H
 	}
 }
 
-func buildFlashSummary(side string, f parser.FlashMetrics, hasField bool, utilLostDeaths int, utilLostTotal int) FlashSummary {
+func buildFlashSummary(side string, f parser.FlashMetrics, hasField bool, utilLostDeaths int, utilLostTotal int, utilEligibleDeaths int, validRounds int) FlashSummary {
+	utilRate := 0.0
+	if utilEligibleDeaths > 0 {
+		utilRate = float64(utilLostDeaths) / float64(utilEligibleDeaths)
+	}
 	if !hasField {
 		return FlashSummary{
-			Side:           side,
-			UtilLostDeaths: utilLostDeaths,
-			UtilLostTotal:  utilLostTotal,
-			HasData:        false,
-			Summary:        "Sem métricas de flash neste recorte. Reimporte a demo para contabilizar inimigos/aliados cegos e assistências.",
-			Tone:           "neutral",
+			Side:              side,
+			UtilLostDeaths:    utilLostDeaths,
+			UtilLostTotal:     utilLostTotal,
+			UtilLostDeathRate: utilRate,
+			HasData:           false,
+			Summary:           "Sem métricas de flash neste recorte. Reimporte a demo para contabilizar inimigos/aliados cegos e assistências.",
+			Tone:              "neutral",
 		}
+	}
+	assistsPerRound := 0.0
+	if validRounds > 0 {
+		assistsPerRound = float64(f.FlashAssists) / float64(validRounds)
 	}
 
 	tone := "neutral"
@@ -1590,15 +1633,17 @@ func buildFlashSummary(side string, f parser.FlashMetrics, hasField bool, utilLo
 	}
 
 	return FlashSummary{
-		Side:           side,
-		EnemiesFlashed: f.EnemiesFlashed,
-		TeamFlashed:    f.TeamFlashed,
-		FlashAssists:   f.FlashAssists,
-		UtilLostDeaths: utilLostDeaths,
-		UtilLostTotal:  utilLostTotal,
-		HasData:        true,
-		Summary:        summary,
-		Tone:           tone,
+		Side:                 side,
+		EnemiesFlashed:       f.EnemiesFlashed,
+		TeamFlashed:          f.TeamFlashed,
+		FlashAssists:         f.FlashAssists,
+		FlashAssistsPerRound: assistsPerRound,
+		UtilLostDeaths:       utilLostDeaths,
+		UtilLostTotal:        utilLostTotal,
+		UtilLostDeathRate:    utilRate,
+		HasData:              true,
+		Summary:              summary,
+		Tone:                 tone,
 	}
 }
 
@@ -2040,15 +2085,16 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	}
 	defer db.Close()
 
-	allRows, err := fetchRows(db, "", "")
+	players, err := fetchPlayerIdentities(db)
 	if err != nil {
 		return CoachOverview{}, err
 	}
-	if len(allRows) == 0 {
+	if len(players) == 0 {
 		return CoachOverview{
 			Players:           []PlayerIdentity{},
 			AvailableMaps:     []string{},
 			SelectedSide:      activeSide,
+			PositiveSignals:   []MetricSignal{},
 			PrimaryKpis:       []CoachKpi{},
 			TrainingPlan:      []CoachCallout{},
 			TrainingVideos:    buildTrainingVideos(nil),
@@ -2057,15 +2103,10 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 			EconomyHighlights: []CoachCallout{},
 			EconomyBars:       []CoachBarItem{},
 			UtilityBars:       []CoachBarItem{},
-			MapTeamNotes:      []string{},
-			MapSideBars:       []CoachBarItem{},
-			MapComparisons:    []MapStatRow{},
 			Matches:           []CoachMatchCard{},
-			TickExplanation:   tickExplanationText,
 		}, nil
 	}
 
-	players := buildPlayers(allRows)
 	activeSID := strings.TrimSpace(selectedSteamID)
 	validSID := false
 	for _, p := range players {
@@ -2084,6 +2125,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 				SelectedSide:         activeSide,
 				NeedsPlayerSelection: true,
 				HasMatches:           true,
+				PositiveSignals:      []MetricSignal{},
 				PrimaryKpis:          []CoachKpi{},
 				TrainingPlan:         []CoachCallout{},
 				TrainingVideos:       buildTrainingVideos(nil),
@@ -2092,11 +2134,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 				EconomyHighlights:    []CoachCallout{},
 				EconomyBars:          []CoachBarItem{},
 				UtilityBars:          []CoachBarItem{},
-				MapTeamNotes:         []string{},
-				MapSideBars:          []CoachBarItem{},
-				MapComparisons:       []MapStatRow{},
 				Matches:              []CoachMatchCard{},
-				TickExplanation:      tickExplanationText,
 			}, nil
 		}
 	}
@@ -2146,23 +2184,14 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 	var hasPhaseData bool
 	var weaponAcc parser.WeaponCategoryMap
 	var hasWeaponData bool
+	var buyTierAcc parser.BuyTierMap
+	var hasBuyTierData bool
+	var tradeUntraded, tradeDeaths int
+	var hasTradeData bool
 	matches := []CoachMatchCard{}
 	allMoments := []CombatMoment{}
 	type mapAcc struct {
 		matches    int
-		won        int
-		lost       int
-		ctPlayed   int
-		ctWon      int
-		tPlayed    int
-		tWon       int
-		kills      int
-		deaths     int
-		adrSum     float64
-		adrCount   int
-		winRates   []float64
-		issueHits  map[string]int
-		zoneHits   map[string]int
 		weapons    parser.WeaponCategoryMap
 		hasWeapons bool
 	}
@@ -2315,6 +2344,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 				PerRoundRate:   rate,
 				RoundsSummary:  roundsSummary,
 				RuleTitle:      g.title,
+				RuleID:         k.ruleID,
+				Category:       RuleCategory(k.ruleID),
 				Cause:          g.cause,
 				NextAction:     g.nextAction,
 				Tone:           g.tone,
@@ -2324,55 +2355,12 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 			})
 		}
 
-		// Acumula comparativo por mapa entre múltiplas partidas.
 		ma, ok := mapStats[r.Map]
 		if !ok {
-			ma = &mapAcc{
-				issueHits: map[string]int{},
-				zoneHits:  map[string]int{},
-			}
+			ma = &mapAcc{}
 			mapStats[r.Map] = ma
 		}
 		ma.matches++
-		ma.won += rowWon
-		ma.lost += rowLost
-		ma.kills += rowK
-		ma.deaths += rowD
-		if hasCT {
-			ma.ctPlayed += ct.RoundsPlayed
-			ma.ctWon += ct.RoundsWon
-		}
-		if hasTR {
-			ma.tPlayed += tr.RoundsPlayed
-			ma.tWon += tr.RoundsWon
-		}
-		if rowWon+rowLost > 0 {
-			ma.winRates = append(ma.winRates, float64(rowWon)/float64(rowWon+rowLost))
-		}
-		for _, rid := range rules {
-			if rc, exists := ruleCopyMap[rid]; exists {
-				ma.issueHits[rc.short]++
-			}
-		}
-		if bundle != nil {
-			if bundle.CombatSignals != nil {
-				ma.adrSum += bundle.CombatSignals.Adr.Adr
-				ma.adrCount++
-			}
-			if bundle.Insights != nil {
-				for _, h := range bundle.Insights.ZoneHotspots {
-					name := strings.TrimSpace(h.Name)
-					if name == "" {
-						continue
-					}
-					if h.Kind == "site" {
-						ma.zoneHits["Site "+name] += h.SitePlants
-					} else {
-						ma.zoneHits[name] += h.Deaths
-					}
-				}
-			}
-		}
 
 		if bundle != nil {
 			if bundle.CombatSignals != nil {
@@ -2402,6 +2390,11 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 					ma.hasWeapons = true
 					addWeaponCategoryMap(&ma.weapons, sel)
 				}
+				if ts := bundle.CombatSignals.TradeSummary; ts != nil && ts.Deaths > 0 {
+					hasTradeData = true
+					tradeUntraded += ts.UntradedDeaths
+					tradeDeaths += ts.Deaths
+				}
 			}
 			if bundle.EconomySignals != nil {
 				kitRounds += bundle.EconomySignals.Kit.KitRounds
@@ -2409,6 +2402,11 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 				zeroKitRounds += bundle.EconomySignals.Kit.ZeroTeamKit
 				misalignedTotal += bundle.EconomySignals.Individual.Misaligned
 				econEligible += bundle.EconomySignals.Individual.Eligible
+				if bt := bundle.EconomySignals.BuyTiers; bt != nil {
+					hasBuyTierData = true
+					sel := selectSideBuyTiers(bt, activeSide)
+					addBuyTierMap(&buyTierAcc, sel)
+				}
 			}
 			if bundle.DemoSignals != nil {
 				u := bundle.DemoSignals.UtilityLost
@@ -2606,22 +2604,6 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		}
 	}
 
-	mapSideBars := []CoachBarItem{}
-	if ctPlayed > 0 || tPlayed > 0 {
-		ctWR := 0.0
-		if ctPlayed > 0 {
-			ctWR = float64(ctWon) / float64(ctPlayed)
-		}
-		tWR := 0.0
-		if tPlayed > 0 {
-			tWR = float64(tWon) / float64(tPlayed)
-		}
-		mapSideBars = []CoachBarItem{
-			{Label: "Defesa (CT)", Ratio: ctWR, Display: pct(ctWR), Tone: "neutral"},
-			{Label: "Ataque (T)", Ratio: tWR, Display: pct(tWR), Tone: "neutral"},
-		}
-	}
-
 	wr := 0.0
 	if wonRounds+lostRounds > 0 {
 		wr = float64(wonRounds) / float64(wonRounds+lostRounds)
@@ -2691,104 +2673,9 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 			combatHighlights = append(combatHighlights, c)
 		}
 	}
-
-	sort.Slice(allMoments, func(i, j int) bool {
-		if allMoments[i].Occurrences != allMoments[j].Occurrences {
-			return allMoments[i].Occurrences > allMoments[j].Occurrences
-		}
-		if allMoments[i].PerRoundRate != allMoments[j].PerRoundRate {
-			return allMoments[i].PerRoundRate > allMoments[j].PerRoundRate
-		}
-		if allMoments[i].MapName != allMoments[j].MapName {
-			return allMoments[i].MapName < allMoments[j].MapName
-		}
-		return allMoments[i].Situation < allMoments[j].Situation
-	})
-	combatMoments := make([]CombatMoment, 0, 12)
-	for _, m := range allMoments {
-		if len(combatMoments) >= 12 {
-			break
-		}
-		combatMoments = append(combatMoments, m)
-	}
-
-	mapNames := make([]string, 0, len(mapStats))
-	for name := range mapStats {
-		mapNames = append(mapNames, name)
-	}
-	sort.Slice(mapNames, func(i, j int) bool {
-		if mapStats[mapNames[i]].matches != mapStats[mapNames[j]].matches {
-			return mapStats[mapNames[i]].matches > mapStats[mapNames[j]].matches
-		}
-		return mapNames[i] < mapNames[j]
-	})
-	mapComparisons := make([]MapStatRow, 0, len(mapNames))
-	for _, mName := range mapNames {
-		ma := mapStats[mName]
-		mWR := 0.0
-		if ma.won+ma.lost > 0 {
-			mWR = float64(ma.won) / float64(ma.won+ma.lost)
-		}
-		mCTWR := 0.0
-		if ma.ctPlayed > 0 {
-			mCTWR = float64(ma.ctWon) / float64(ma.ctPlayed)
-		}
-		mTWR := 0.0
-		if ma.tPlayed > 0 {
-			mTWR = float64(ma.tWon) / float64(ma.tPlayed)
-		}
-		mKD := float64(ma.kills)
-		if ma.deaths > 0 {
-			mKD = float64(ma.kills) / float64(ma.deaths)
-		}
-		mADR := "—"
-		if ma.adrCount > 0 {
-			mADR = fmt.Sprintf("%.0f", ma.adrSum/float64(ma.adrCount))
-		}
-		trendLabel := "Base inicial"
-		trendTone := "neutral"
-		if len(ma.winRates) >= 2 {
-			mid := len(ma.winRates) / 2
-			var first, second float64
-			for i := 0; i < mid; i++ {
-				first += ma.winRates[i]
-			}
-			first /= float64(mid)
-			for i := mid; i < len(ma.winRates); i++ {
-				second += ma.winRates[i]
-			}
-			second /= float64(len(ma.winRates) - mid)
-			switch {
-			case second-first >= 0.08:
-				trendLabel = "Em alta"
-				trendTone = "ok"
-			case first-second >= 0.08:
-				trendLabel = "Em queda"
-				trendTone = "attention"
-			default:
-				trendLabel = "Estável"
-				trendTone = "neutral"
-			}
-		}
-		topIssues := topMapKeys(ma.issueHits, 3)
-		hotZones := topMapKeys(ma.zoneHits, 3)
-		mapComparisons = append(mapComparisons, MapStatRow{
-			MapName:      mName,
-			MatchesCount: ma.matches,
-			WinRate:      mWR,
-			WinRateLabel: pct(mWR),
-			CTWinRate:    mCTWR,
-			TWinRate:     mTWR,
-			CTLabel:      pct(mCTWR),
-			TLabel:       pct(mTWR),
-			KDValue:      fmt.Sprintf("%.2f", mKD),
-			ADRValue:     mADR,
-			TrendLabel:   trendLabel,
-			TrendTone:    trendTone,
-			TopIssues:    topIssues,
-			HotZones:     hotZones,
-		})
-	}
+	trainingPlan = DiversifyCallouts(trainingPlan, 6, 2)
+	combatHighlights = DiversifyCallouts(combatHighlights, 4, 2)
+	combatMoments := DiversifyCombatMoments(allMoments, 12, 3)
 
 	tradeLabel := "Sem alertas"
 	tradeTone := "ok"
@@ -2861,9 +2748,28 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		})
 	}
 	hitgroupStats := buildHitGroupStats(activeSide, bodyAcc, hasBodyData)
-	flashSummary := buildFlashSummary(activeSide, flashAcc, hasFlashData, utilDeaths, utilTotal)
+	flashSummary := buildFlashSummary(activeSide, flashAcc, hasFlashData, utilDeaths, utilTotal, utilEligible, validRounds)
 	roundPhases := buildRoundPhaseSummary(activeSide, phaseAcc, hasPhaseData)
 	weaponStats := buildWeaponUsageReport(activeSide, weaponAcc, hasWeaponData, activeMap, mapWeaponInputs)
+	economyUtility := buildEconomyUtilitySummary(
+		activeSide, validRounds,
+		utilDeaths, utilEligible, utilTotal,
+		flashAcc, hasFlashData,
+		kitRounds, kitEligible, zeroKitRounds,
+		buyTierAcc, hasBuyTierData,
+	)
+	positiveSignals := BuildPositiveSignals(PositiveSignalsInput{
+		Side:           activeSide,
+		ValidRounds:    validRounds,
+		OpenKills:      openK,
+		OpenDeaths:     openD,
+		WeaponStats:    weaponStats,
+		HasTradeData:   hasTradeData,
+		TradeDeaths:    tradeDeaths,
+		UntradedDeaths: tradeUntraded,
+		EconomyUtility: economyUtility,
+		RoundPhases:    roundPhases,
+	})
 
 	roleProfile := ComputeRoleAffinity(roleInput)
 	isIGL := readIsIGL(db, activeSID)
@@ -2885,6 +2791,8 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		FlashSummary:        &flashSummary,
 		RoundPhases:         &roundPhases,
 		WeaponStats:         &weaponStats,
+		EconomyUtility:      &economyUtility,
+		PositiveSignals:     positiveSignals,
 		PrimaryKpis: []CoachKpi{
 			{Label: "Impacto nas aberturas", Value: fmt.Sprintf("%+d", openDiff), Hint: fmt.Sprintf("%d venc. / %d perd.", openK, openD), Tone: openTone, Badge: "Duelos iniciais"},
 			{Label: "Dano por round", Value: adrStr, Hint: adrHint, Tone: adrTone, Badge: "Combate"},
@@ -2904,11 +2812,7 @@ func GetCoachOverview(dbPath string, selectedSteamID string, mapName string, sid
 		EconomyHighlights: economyHighlights,
 		EconomyBars:       economyBars,
 		UtilityBars:       utilityBars,
-		MapTeamNotes:      []string{},
-		MapSideBars:       mapSideBars,
-		MapComparisons:    mapComparisons,
 		Matches:           matches,
-		TickExplanation:   tickExplanationText,
 		TechnicalAudit: TechnicalAudit{
 			FocusSteamID: activeSID,
 		},
@@ -2924,17 +2828,9 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 	}
 	defer db.Close()
 
-	rows, err := fetchRows(db, focusSteamID, "")
+	target, err := fetchMatchRow(db, demoSHA256, focusSteamID, rulesetVersion)
 	if err != nil {
 		return CoachMatchDetail{}, err
-	}
-	var target *rawRow
-	for i := range rows {
-		r := &rows[i]
-		if r.DemoSHA256 == demoSHA256 && (rulesetVersion == "" || r.RulesetVersion == rulesetVersion) {
-			target = r
-			break
-		}
 	}
 	if target == nil {
 		return CoachMatchDetail{}, errors.New("partida não encontrada no banco local")
@@ -3112,7 +3008,6 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 		CombatNotes:     combatNotes,
 		EconomyNotes:    economyNotes,
 		MapNotes:        mapNotes,
-		TickExplanation: tickExplanationText,
 		TechnicalAudit: TechnicalAudit{
 			FocusSteamID:   target.FocusSteamID,
 			DemoSHA256:     target.DemoSHA256,
@@ -3122,23 +3017,6 @@ func GetMatchDetail(dbPath string, demoSHA256 string, focusSteamID string, rules
 			RawJSON:        target.PayloadJSON,
 		},
 	}, nil
-}
-
-func topMapKeys(counts map[string]int, limit int) []string {
-	keys := make([]string, 0, len(counts))
-	for k := range counts {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if counts[keys[i]] != counts[keys[j]] {
-			return counts[keys[i]] > counts[keys[j]]
-		}
-		return keys[i] < keys[j]
-	})
-	if len(keys) > limit {
-		keys = keys[:limit]
-	}
-	return keys
 }
 
 func clamp01(v float64) float64 {
